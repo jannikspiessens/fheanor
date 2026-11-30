@@ -254,6 +254,15 @@ impl<R, C> CyclotomicPolyReducer<R, C>
             current_stride /= p as usize;
         }
 
+        // `Phi_m(X) = Phi_rad(m)(X^(m / rad(m)))` is often sparse with coefficients in `{-1, 0, 1}` 
+        // (e.g. if `m` has at most two odd prime factors), and then reducing modulo it does not 
+        // require the Barett reduction
+        let radical = current_n;
+        let radical_poly = cyclotomic_polynomial(&poly_ring, radical);
+        if poly_ring.terms(&radical_poly).all(|(c, _)| c.abs() <= 1) {
+            sparse_reducers.push(SparsePolyReducer::new(&ring_poly_ring, &hom.map(radical_poly), ring.clone(), m as usize / radical));
+        }
+
         let cyclotomic_poly = hom.map(cyclotomic_polynomial(&poly_ring, m as usize));
         let final_reducer = BarettPolyReducer::new(ring_poly_ring, &cyclotomic_poly, sparse_reducers.last().unwrap().degree - 1, convolution);
 

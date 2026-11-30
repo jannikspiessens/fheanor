@@ -273,8 +273,12 @@ impl<L, R, A> NumberRingQuotientBases for CompositeCyclotomicNumberRingQuotientB
     fn small_basis_to_mult_basis<V>(&self, mut data: V)
         where V: SwappableVectorViewMut<ZnEl>
     {
-        for i in 0..self.right_factor.rank() {
-            self.left_factor.small_basis_to_mult_basis(SubvectorView::new(&mut data).restrict((i * self.left_factor.rank())..((i + 1) * self.left_factor.rank())));
+        if let Some(data) = data.as_slice_mut() {
+            self.left_factor.small_basis_to_mult_basis_many(data);
+        } else {
+            for i in 0..self.right_factor.rank() {
+                self.left_factor.small_basis_to_mult_basis(SubvectorView::new(&mut data).restrict((i * self.left_factor.rank())..((i + 1) * self.left_factor.rank())));
+            }
         }
         for j in 0..self.left_factor.rank() {
             self.right_factor.small_basis_to_mult_basis(SubvectorView::new(&mut data).restrict(j..).step_by_view(self.left_factor.rank()));
@@ -288,8 +292,12 @@ impl<L, R, A> NumberRingQuotientBases for CompositeCyclotomicNumberRingQuotientB
         for j in 0..self.left_factor.rank() {
             self.right_factor.mult_basis_to_small_basis(SubvectorView::new(&mut data).restrict(j..).step_by_view(self.left_factor.rank()));
         }
-        for i in 0..self.right_factor.rank() {
-            self.left_factor.mult_basis_to_small_basis(SubvectorView::new(&mut data).restrict((i * self.left_factor.rank())..((i + 1) * self.left_factor.rank())));
+        if let Some(data) = data.as_slice_mut() {
+            self.left_factor.mult_basis_to_small_basis_many(data);
+        } else {
+            for i in 0..self.right_factor.rank() {
+                self.left_factor.mult_basis_to_small_basis(SubvectorView::new(&mut data).restrict((i * self.left_factor.rank())..((i + 1) * self.left_factor.rank())));
+            }
         }
     }
 
@@ -409,21 +417,21 @@ use crate::number_ring::pow2_cyclotomic::Pow2CyclotomicNumberRing;
 fn test_odd_cyclotomic_double_rns_ring() {
     double_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 5));
     double_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 7));
-    double_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<_>>::new(8)));
+    double_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<Zn>>::new_with_ntt(8)));
 }
 
 #[test]
 fn test_odd_cyclotomic_single_rns_ring() {
     single_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 5));
     single_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 7));
-    single_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<_>>::new(8)));
+    single_rns_ring::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<Zn>>::new_with_ntt(8)));
 }
 
 #[test]
 fn test_odd_cyclotomic_decomposition_ring() {
     quotient_by_int::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 5));
     quotient_by_int::test_with_number_ring(CompositeCyclotomicNumberRing::new(3, 7));
-    quotient_by_int::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<_>>::new(8)));
+    quotient_by_int::test_with_number_ring(CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<Zn>>::new_with_ntt(8)));
 }
 
 #[test]
@@ -481,7 +489,7 @@ fn test_small_coeff_basis_conversion() {
     decomposition.small_basis_to_coeff_basis(&mut actual);
     assert_arr_eq(original, actual);
 
-    let number_ring = CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<_>>::new(8));
+    let number_ring = CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(3), Pow2CyclotomicNumberRing::<RustNegacyclicNTT<Zn>>::new_with_ntt(8));
     let decomposition = number_ring.bases_mod_p(ring);
     let original = arr_create([-1, 0, 0, 0, 1, 0, 0, 0]);
     let expected = arr_create([0, 1, 0, 0, 0, 0, 0, 0]);
@@ -502,4 +510,35 @@ fn test_permute_galois_automorphism() {
     assert_el_eq!(R, ring_literal(&R, &[0, 0, 0, 0, 1, 0, 0, 0]), R.apply_galois_action(&ring_literal(&R, &[0, 1, 0, 0, 0, 0, 0, 0]), &gal_el(4)));
     assert_el_eq!(R, ring_literal(&R, &[-1, 1, 0, -1, 1, -1, 0, 1]), R.apply_galois_action(&ring_literal(&R, &[0, 1, 0, 0, 0, 0, 0, 0]), &gal_el(8)));
     assert_el_eq!(R, ring_literal(&R, &[-1, 1, 0, -1, 1, -1, 0, 1]), R.apply_galois_action(&ring_literal(&R, &[0, 0, 0, 0, 1, 0, 0, 0]), &gal_el(2)));
+}
+// timings of the conversions between small and mult basis for m = 21 2^11 (n = 12288) modulo a
+// single 57-bit prime, and of their odd and power-of-two parts; run with
+// cargo test -r --lib bench_composite_ntt -- --ignored --nocapture
+#[test]
+#[ignore]
+fn bench_composite_ntt() {
+    use std::time::Instant;
+    let number_ring = CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(21), Pow2CyclotomicNumberRing::new(2048));
+    let p = crate::number_ring::largest_prime_leq_congruent_to_one(1 << 57, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
+    let ring = zn_64::Zn::new(p as u64);
+    let bases = number_ring.bases_mod_p(ring);
+    let (r1, r2) = (bases.left_factor.rank(), bases.right_factor.rank());
+    let mut rng = oorandom::Rand64::new(1);
+    let mut data = (0..(r1 * r2)).map(|_| ring.get_ring().from_primitive_int((rng.rand_u64() % p as u64) as i64)).collect::<Vec<_>>();
+    let original = data.clone();
+    let reps = 200;
+    let mut time = |name: &str, f: &mut dyn FnMut(&mut [zn_64::ZnEl])| {
+        let start = Instant::now();
+        for _ in 0..reps { f(&mut data[..]); }
+        println!("{:<28} {:>10.1?}", name, start.elapsed() / reps);
+    };
+    time("small_basis_to_mult_basis", &mut |data| bases.small_basis_to_mult_basis(data));
+    time("mult_basis_to_small_basis", &mut |data| bases.mult_basis_to_small_basis(data));
+    time("odd part (to mult)", &mut |data| bases.left_factor.small_basis_to_mult_basis_many(data));
+    time("odd part (to small)", &mut |data| bases.left_factor.mult_basis_to_small_basis_many(data));
+    time("pow2 part (to mult)", &mut |data| for j in 0..r1 { bases.right_factor.small_basis_to_mult_basis(SubvectorView::new(&mut *data).restrict(j..).step_by_view(r1)) });
+    let mut x = original.clone();
+    bases.small_basis_to_mult_basis(&mut x[..]);
+    bases.mult_basis_to_small_basis(&mut x[..]);
+    assert!(x.iter().zip(original.iter()).all(|(a, b)| ring.eq_el(a, b)));
 }

@@ -338,7 +338,10 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
     pub fn clone_el_non_fft(&self, val: &SmallBasisEl<NumberRing, A>) -> SmallBasisEl<NumberRing, A> {
         assert_eq!(self.element_len(), val.el_wrt_small_basis.len());
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend((0..self.element_len()).map(|i| self.base_ring().at(i / self.rank()).clone_el(&val.el_wrt_small_basis[i])));
+        let rank = self.rank();
+        for (Zp, val) in self.base_ring().as_iter().zip(val.el_wrt_small_basis.chunks_exact(rank)) {
+            result.extend(val.iter().map(|x| Zp.clone_el(x)));
+        }
         SmallBasisEl {
             el_wrt_small_basis: result,
             number_ring: PhantomData,
@@ -656,7 +659,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     fn clone_el(&self, val: &Self::Element) -> Self::Element {
         assert_eq!(self.element_len(), val.el_wrt_mult_basis.len());
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend((0..self.element_len()).map(|i| self.base_ring().at(i / self.rank()).clone_el(&val.el_wrt_mult_basis[i])));
+        let rank = self.rank();
+        for (Zp, val) in self.base_ring().as_iter().zip(val.el_wrt_mult_basis.chunks_exact(rank)) {
+            result.extend(val.iter().map(|x| Zp.clone_el(x)));
+        }
         DoubleRNSEl {
             el_wrt_mult_basis: result,
             number_ring: PhantomData,
@@ -724,7 +730,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend((0..self.element_len()).map(|i| self.base_ring().at(i / self.rank()).mul(lhs.el_wrt_mult_basis[i], rhs.el_wrt_mult_basis[i])));
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            result.extend(lhs.iter().zip(rhs.iter()).map(|(l, r)| Zp.mul_ref(l, r)));
+        }
         DoubleRNSEl {
             el_wrt_mult_basis: result,
             number_ring: PhantomData,
@@ -737,7 +746,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend((0..self.element_len()).map(|i| self.base_ring().at(i / self.rank()).add(lhs.el_wrt_mult_basis[i], rhs.el_wrt_mult_basis[i])));
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            result.extend(lhs.iter().zip(rhs.iter()).map(|(l, r)| Zp.add_ref(l, r)));
+        }
         DoubleRNSEl {
             el_wrt_mult_basis: result,
             number_ring: PhantomData,
@@ -750,7 +762,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend((0..self.element_len()).map(|i| self.base_ring().at(i / self.rank()).sub(lhs.el_wrt_mult_basis[i], rhs.el_wrt_mult_basis[i])));
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            result.extend(lhs.iter().zip(rhs.iter()).map(|(l, r)| Zp.sub_ref(l, r)));
+        }
         DoubleRNSEl {
             el_wrt_mult_basis: result,
             number_ring: PhantomData,

@@ -208,6 +208,24 @@ pub trait NumberRingQuotientBases: PartialEq {
     fn mult_basis_to_small_basis<V>(&self, data: V)
         where V: SwappableVectorViewMut<zn_64::ZnEl>;
 
+    ///
+    /// Applies [`NumberRingQuotientBases::small_basis_to_mult_basis()`] to each consecutive block
+    /// of `self.rank()` elements of `data`, which can be faster than separate calls (e.g. for the
+    /// factors of a [`composite_cyclotomic::CompositeCyclotomicNumberRing`]).
+    /// 
+    fn small_basis_to_mult_basis_many(&self, data: &mut [zn_64::ZnEl]) {
+        data.chunks_exact_mut(self.rank()).for_each(|block| self.small_basis_to_mult_basis(block));
+    }
+
+    ///
+    /// Applies [`NumberRingQuotientBases::mult_basis_to_small_basis()`] to each consecutive block
+    /// of `self.rank()` elements of `data`, see
+    /// [`NumberRingQuotientBases::small_basis_to_mult_basis_many()`].
+    /// 
+    fn mult_basis_to_small_basis_many(&self, data: &mut [zn_64::ZnEl]) {
+        data.chunks_exact_mut(self.rank()).for_each(|block| self.mult_basis_to_small_basis(block));
+    }
+
     fn coeff_basis_to_small_basis<V>(&self, data: V)
         where V: SwappableVectorViewMut<zn_64::ZnEl>;
 

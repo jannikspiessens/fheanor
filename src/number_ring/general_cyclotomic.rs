@@ -331,8 +331,99 @@ pub struct OddSquarefreeCyclotomicDecomposedNumberRing<F, A = Global>
     fft_output_indices_to_indices: Vec<usize>,
     zeta_pow_rank: Vec<(usize, ZnEl)>,
     rank: usize,
-    allocator: A
+    allocator: A,
+    /// for small rank, the matrices of [`NumberRingQuotientBases::small_basis_to_mult_basis()`] and
+    /// [`NumberRingQuotientBases::mult_basis_to_small_basis()`], since multiplying with them takes
+    /// fewer operations than the Bluestein FFT (e.g. `144` multiplications for `m = 21`)
+    dense_matrices: Option<(DenseMatrix, DenseMatrix)>
 }
+
+///
+/// A square matrix over `Z/qZ`, row by row, with entries in `[0, q)`.
+/// 
+struct DenseMatrix {
+    n: usize,
+    entries: Vec<u64>,
+    // 2^64 mod q, and floor(2^64 / q) and floor((2^64 mod q) 2^64 / q) for Shoup's multiplication
+    two_64_mod_q: u64,
+    q_shoup: u64,
+    two_64_mod_q_shoup: u64
+}
+
+impl DenseMatrix {
+
+    fn new(ring: &Zn, entries: &[ZnEl]) -> Self {
+        let q = *ring.modulus() as u128;
+        // a representative is read directly from the newtype `ZnEl`
+        assert_eq!(5, zn_el_representative(ring.get_ring().from_primitive_int(5)));
+        let two_64_mod_q = ((1u128 << 64) % q) as u64;
+        Self {
+            n: entries.len().isqrt(),
+            entries: entries.iter().map(|x| ring.smallest_positive_lift(*x) as u64).collect(),
+            two_64_mod_q,
+            q_shoup: ((1u128 << 64) / q) as u64,
+            two_64_mod_q_shoup: (((two_64_mod_q as u128) << 64) / q) as u64
+        }
+    }
+
+    ///
+    /// Replaces each consecutive block of `n` elements of `data` by its product with this
+    /// `n x n` matrix. The products of a row are summed up exactly in 128 bits and reduced once,
+    /// by Shoup's multiplication. The inputs are the representatives in `[0, 6q]` of `zn_64` (as
+    /// left by the NTTs), which avoids the data-dependent branches of reducing them completely;
+    /// since `zn_64` requires `q <= 2^62 / 9`, a sum of `32` products is below `2^126`.
+    /// 
+    fn apply_many(&self, ring: &Zn, data: &mut [ZnEl]) {
+        // a constant length lets the compiler unroll the inner products, e.g. for m = 21
+        match self.n {
+            12 => self.apply_many_impl::<12>(ring, data),
+            _ => self.apply_many_impl::<0>(ring, data)
+        }
+    }
+
+    // as apply_many, for n = N if N > 0
+    #[inline(always)]
+    fn apply_many_impl<const N: usize>(&self, ring: &Zn, data: &mut [ZnEl]) {
+        let n = if N > 0 { N } else { self.n };
+        assert!(n == self.n && n <= DENSE_MATRICES_MAX_RANK);
+        let q = *ring.modulus() as u64;
+        let mulhi = |a: u64, b: u64| ((a as u128 * b as u128) >> 64) as u64;
+        let mut x = [0u64; DENSE_MATRICES_MAX_RANK];
+        for block in data.chunks_exact_mut(n) {
+            for (x, a) in x.iter_mut().zip(block.iter()) {
+                *x = zn_el_representative(*a);
+            }
+            for (out, row) in block.iter_mut().zip(self.entries.chunks_exact(n)) {
+                let mut sum = 0u128;
+                for j in 0..n {
+                    sum += row[j] as u128 * x[j] as u128;
+                }
+                // sum = hi 2^64 + lo = hi (2^64 mod q) + lo mod q, both terms in [0, 2q)
+                let (hi, lo) = ((sum >> 64) as u64, sum as u64);
+                let hi = hi.wrapping_mul(self.two_64_mod_q).wrapping_sub(mulhi(self.two_64_mod_q_shoup, hi).wrapping_mul(q));
+                let lo = lo.wrapping_sub(mulhi(self.q_shoup, lo).wrapping_mul(q));
+                // reduces from [0, 4q) to [0, q) without data-dependent branches (x - c wraps
+                // around if x < c)
+                let result = hi + lo;
+                let result = result.min(result.wrapping_sub(2 * q));
+                let result = result.min(result.wrapping_sub(q));
+                *out = ring.get_ring().from_primitive_int(result as i64);
+            }
+        }
+    }
+}
+
+///
+/// The representative of `x` in `[0, 6q]` that `zn_64` stores, i.e. without reducing it modulo `q`.
+/// `ZnEl` is a newtype around this `u64`, but has no public accessor for it.
+/// 
+fn zn_el_representative(x: ZnEl) -> u64 {
+    // sound, since `ZnEl` consists of exactly one `u64` (which the transmute checks for the size)
+    unsafe { std::mem::transmute::<ZnEl, u64>(x) }
+}
+
+/// The largest rank for which [`OddSquarefreeCyclotomicDecomposedNumberRing`] uses dense matrices
+const DENSE_MATRICES_MAX_RANK: usize = 32;
 
 impl<F, A> PartialEq for OddSquarefreeCyclotomicDecomposedNumberRing<F, A> 
     where F: FFTAlgorithm<ZnBase> + PartialEq,
@@ -374,7 +465,80 @@ impl<F, A> OddSquarefreeCyclotomicDecomposedNumberRing<F, A>
             }
         }).collect::<Vec<_>>();
 
-        return Self { galois_group: galois_group, ring: Fp, fft_table, zeta_pow_rank, rank, allocator, fft_output_indices_to_indices };
+        let mut result = Self { galois_group: galois_group, ring: Fp, fft_table, zeta_pow_rank, rank, allocator, fft_output_indices_to_indices, dense_matrices: None };
+        if rank <= DENSE_MATRICES_MAX_RANK {
+            let matrix = |transform: &dyn Fn(&mut [ZnEl])| {
+                let columns = (0..rank).map(|j| {
+                    let mut column = (0..rank).map(|i| if i == j { result.ring.one() } else { result.ring.zero() }).collect::<Vec<_>>();
+                    transform(&mut column);
+                    column
+                }).collect::<Vec<_>>();
+                let columns = &columns;
+                (0..rank).flat_map(|i| (0..rank).map(move |j| columns[j][i])).collect::<Vec<_>>()
+            };
+            let to_mult = DenseMatrix::new(&result.ring, &matrix(&|x| result.small_basis_to_mult_basis_fft(x)));
+            let to_small = DenseMatrix::new(&result.ring, &matrix(&|x| result.mult_basis_to_small_basis_fft(x)));
+            result.dense_matrices = Some((to_mult, to_small));
+        }
+        return result;
+    }
+
+    fn mult_basis_to_small_basis_fft<V>(&self, mut data: V)
+        where V: VectorViewMut<ZnEl>
+    {
+        let ring = self.base_ring();
+        let mut tmp = Vec::with_capacity_in(self.fft_table.len(), &self.allocator);
+        tmp.extend((0..self.fft_table.len()).map(|_| ring.zero()));
+        for (i, j) in self.fft_output_indices() {
+            tmp[j] = ring.clone_el(data.at(i));
+        }
+
+        self.fft_table.unordered_inv_fft(&mut tmp[..], ring);
+
+        for i in (self.rank()..self.fft_table.len()).rev() {
+            let factor = ring.clone_el(&tmp[i]);
+            for (j, c) in self.zeta_pow_rank.iter() {
+                let mut add = ring.clone_el(&factor);
+                ring.mul_assign_ref(&mut add, c);
+                ring.add_assign(&mut tmp[i - self.rank() + *j], add);
+            }
+        }
+
+        for i in 0..self.rank() {
+            *data.at_mut(i) = ring.clone_el(&tmp[i]);
+        }
+    }
+
+    fn small_basis_to_mult_basis_fft<V>(&self, mut data: V)
+        where V: VectorViewMut<ZnEl>
+    {
+        let ring = self.base_ring();
+        let mut tmp = Vec::with_capacity_in(self.fft_table.len(), self.allocator.clone());
+        tmp.extend((0..self.fft_table.len()).map(|_| ring.zero()));
+        for i in 0..self.rank() {
+            tmp[i] = ring.clone_el(data.at(i));
+        }
+
+        self.fft_table.unordered_fft(&mut tmp[..], ring);
+
+        for (i, j) in self.fft_output_indices() {
+            *data.at_mut(i) = ring.clone_el(&tmp[j]); 
+        }
+    }
+
+    /// replaces `data` by its product with the given `rank x rank` matrix
+    fn apply_dense_matrix<V>(&self, matrix: &DenseMatrix, mut data: V)
+        where V: VectorViewMut<ZnEl>
+    {
+        let ring = self.base_ring();
+        let mut tmp = [ring.zero(); DENSE_MATRICES_MAX_RANK];
+        for i in 0..self.rank() {
+            tmp[i] = *data.at(i);
+        }
+        matrix.apply_many(ring, &mut tmp[..self.rank()]);
+        for i in 0..self.rank() {
+            *data.at_mut(i) = tmp[i];
+        }
     }
 
     ///
@@ -401,46 +565,35 @@ impl<F, A> NumberRingQuotientBases for OddSquarefreeCyclotomicDecomposedNumberRi
         &self.galois_group
     }
 
-    fn mult_basis_to_small_basis<V>(&self, mut data: V)
+    fn mult_basis_to_small_basis<V>(&self, data: V)
         where V: VectorViewMut<ZnEl>
     {
-        let ring = self.base_ring();
-        let mut tmp = Vec::with_capacity_in(self.fft_table.len(), &self.allocator);
-        tmp.extend((0..self.fft_table.len()).map(|_| ring.zero()));
-        for (i, j) in self.fft_output_indices() {
-            tmp[j] = ring.clone_el(data.at(i));
-        }
-
-        self.fft_table.unordered_inv_fft(&mut tmp[..], ring);
-
-        for i in (self.rank()..self.fft_table.len()).rev() {
-            let factor = ring.clone_el(&tmp[i]);
-            for (j, c) in self.zeta_pow_rank.iter() {
-                let mut add = ring.clone_el(&factor);
-                ring.mul_assign_ref(&mut add, c);
-                ring.add_assign(&mut tmp[i - self.rank() + *j], add);
-            }
-        }
-
-        for i in 0..self.rank() {
-            *data.at_mut(i) = ring.clone_el(&tmp[i]);
+        match &self.dense_matrices {
+            Some((_, to_small)) => self.apply_dense_matrix(to_small, data),
+            None => self.mult_basis_to_small_basis_fft(data)
         }
     }
 
-    fn small_basis_to_mult_basis<V>(&self, mut data: V)
+    fn small_basis_to_mult_basis<V>(&self, data: V)
         where V: VectorViewMut<ZnEl>
     {
-        let ring = self.base_ring();
-        let mut tmp = Vec::with_capacity_in(self.fft_table.len(), self.allocator.clone());
-        tmp.extend((0..self.fft_table.len()).map(|_| ring.zero()));
-        for i in 0..self.rank() {
-            tmp[i] = ring.clone_el(data.at(i));
+        match &self.dense_matrices {
+            Some((to_mult, _)) => self.apply_dense_matrix(to_mult, data),
+            None => self.small_basis_to_mult_basis_fft(data)
         }
+    }
 
-        self.fft_table.unordered_fft(&mut tmp[..], ring);
+    fn small_basis_to_mult_basis_many(&self, data: &mut [ZnEl]) {
+        match &self.dense_matrices {
+            Some((to_mult, _)) => to_mult.apply_many(self.base_ring(), data),
+            None => data.chunks_exact_mut(self.rank()).for_each(|block| self.small_basis_to_mult_basis_fft(block))
+        }
+    }
 
-        for (i, j) in self.fft_output_indices() {
-            *data.at_mut(i) = ring.clone_el(&tmp[j]); 
+    fn mult_basis_to_small_basis_many(&self, data: &mut [ZnEl]) {
+        match &self.dense_matrices {
+            Some((_, to_small)) => to_small.apply_many(self.base_ring(), data),
+            None => data.chunks_exact_mut(self.rank()).for_each(|block| self.mult_basis_to_small_basis_fft(block))
         }
     }
 
@@ -534,4 +687,30 @@ fn test_compute_coeffinf_to_powinf_expansion() {
     assert_eq!(1., compute_coeffinf_to_powinf_expansion(17));
     assert_eq!(4., compute_coeffinf_to_powinf_expansion(17 * 5));
     assert_eq!(7., compute_coeffinf_to_powinf_expansion(13 * 3 * 7));
+}
+// the dense matrices agree with the Bluestein FFT, also on representatives that are not fully
+// reduced, for m = 21 (rank 12, with the unrolled kernel) and m = 33 (rank 20) and 57-bit primes
+#[test]
+fn test_dense_matrices() {
+    for m in [21, 33] {
+        let number_ring = OddSquarefreeCyclotomicNumberRing::new(m);
+        let p = largest_prime_leq_congruent_to_one(1 << 57, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
+        let ring = Zn::new(p as u64);
+        let bases = number_ring.bases_mod_p(ring);
+        assert!(bases.dense_matrices.is_some());
+        let n = bases.rank();
+        let mut rng = oorandom::Rand64::new(m as u128);
+        let mut random = || ring.get_ring().from_primitive_int((rng.rand_u64() % p as u64) as i64);
+        // sums of several elements, whose representatives exceed q
+        let data = (0..(4 * n)).map(|_| ring.sum((0..5).map(|_| random()))).collect::<Vec<_>>();
+        let mut expected = data.clone();
+        let mut actual = data.clone();
+        expected.chunks_exact_mut(n).for_each(|block| bases.small_basis_to_mult_basis_fft(block));
+        bases.small_basis_to_mult_basis_many(&mut actual);
+        assert!(expected.iter().zip(actual.iter()).all(|(a, b)| ring.eq_el(a, b)));
+        expected.chunks_exact_mut(n).for_each(|block| bases.mult_basis_to_small_basis_fft(block));
+        bases.mult_basis_to_small_basis_many(&mut actual);
+        assert!(expected.iter().zip(actual.iter()).all(|(a, b)| ring.eq_el(a, b)));
+        assert!(data.iter().zip(actual.iter()).all(|(a, b)| ring.eq_el(a, b)));
+    }
 }

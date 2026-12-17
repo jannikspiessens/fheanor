@@ -221,6 +221,31 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
     }
 
     ///
+    /// Returns the element whose representation w.r.t. the multiplicative basis has, as `i`-th row
+    /// (see [`DoubleRNSRingBase::as_matrix_wrt_mult_basis()`]), the values that `fill(i, row)` writes
+    /// into `row`. The rows are filled in order, and every entry of `row` must be written with a
+    /// valid element of the `i`-th RNS factor.
+    ///
+    /// This builds an element with a single pass over its memory, unlike cloning another element
+    /// or calling [`RingBase::zero()`] and overwriting it: each row is zeroed (a `memset`) just
+    /// before `fill` writes it, so it is still in cache.
+    ///
+    pub fn from_mult_basis_rows<F>(&self, mut fill: F) -> DoubleRNSEl<NumberRing, A>
+        where F: FnMut(usize, &mut [ZnEl])
+    {
+        let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
+        for i in 0..self.base_ring().len() {
+            result.resize((i + 1) * self.rank(), self.base_ring().at(i).zero());
+            fill(i, &mut result[(i * self.rank())..((i + 1) * self.rank())]);
+        }
+        DoubleRNSEl {
+            el_wrt_mult_basis: result,
+            number_ring: PhantomData,
+            allocator: PhantomData
+        }
+    }
+
+    ///
     /// Converts the element to its representation w.r.t. the small basis.
     /// 
     /// The coefficients w.r.t. this basis can be accessed using [`DoubleRNSRingBase::as_matrix_wrt_small_basis()`].
@@ -808,8 +833,11 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
 
     #[instrument(skip_all)]
     fn zero(&self) -> Self::Element {
+        // one `resize` per RNS factor, which compiles to a `memset`, unlike a flattened iterator
         let mut result = Vec::with_capacity_in(self.element_len(), self.allocator.clone());
-        result.extend(self.base_ring().as_iter().flat_map(|Zp| (0..self.rank()).map(|_| Zp.zero())));
+        for (i, Zp) in self.base_ring().as_iter().enumerate() {
+            result.resize((i + 1) * self.rank(), Zp.zero());
+        }
         return DoubleRNSEl {
             el_wrt_mult_basis: result,
             number_ring: PhantomData,
@@ -1479,4 +1507,41 @@ fn test_nonprime_rns_factors() {
     let Zq = zn_rns::Zn::new(vec![Zn::new(257 * 257), Zn::new(65537)], ZZbig);
     let Rq = DoubleRNSRingBase::new(R, Zq);
     assert_el_eq!(&Rq, Rq.int_hom().map(257 * 257), Rq.pow(Rq.int_hom().map(257), 2));
+}
+#[test]
+fn test_from_mult_basis_rows() {
+    let R: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(32);
+    let Zq = zn_rns::Zn::new(vec![Zn::new(97), Zn::new(193), Zn::new(257)], ZZbig);
+    let Rq = DoubleRNSRingBase::new(R, Zq);
+    let (L, n) = (Rq.base_ring().len(), Rq.rank());
+    let elements = [
+        Rq.zero(),
+        Rq.one(),
+        Rq.add(Rq.canonical_gen(), Rq.int_hom().map(5)),
+        Rq.pow(Rq.add(Rq.canonical_gen(), Rq.int_hom().map(-3)), 7)
+    ];
+    for a in &elements {
+        let a_mat = Rq.get_ring().as_matrix_wrt_mult_basis(a);
+        let mut next_row = 0;
+        let b = Rq.get_ring().from_mult_basis_rows(|i, row| {
+            assert_eq!(next_row, i);
+            assert_eq!(n, row.len());
+            row.copy_from_slice(a_mat.row_at(i));
+            next_row += 1;
+        });
+        assert_eq!(L, next_row);
+        assert_el_eq!(&Rq, a, &b);
+    }
+    // writes every entry, so it equals the element with these residues built otherwise
+    let c = Rq.get_ring().from_mult_basis_rows(|i, row| for (j, x) in row.iter_mut().enumerate() {
+        *x = Rq.base_ring().at(i).int_hom().map((i * n + j) as i32);
+    });
+    let mut d = Rq.zero();
+    let mut d_mat = Rq.get_ring().as_matrix_wrt_mult_basis_mut(&mut d);
+    for i in 0..L {
+        for j in 0..n {
+            *d_mat.at_mut(i, j) = Rq.base_ring().at(i).int_hom().map((i * n + j) as i32);
+        }
+    }
+    assert_el_eq!(&Rq, &d, &c);
 }

@@ -10,7 +10,7 @@ use feanor_math::iters::clone_slice;
 use feanor_math::algorithms::int_factor::factor;
 use feanor_math::iters::multi_cartesian_product;
 use feanor_math::ring::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::homomorphism::*;
 use feanor_math::pid::*;
 use feanor_math::rings::zn::*;

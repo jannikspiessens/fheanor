@@ -82,6 +82,7 @@ type PlaintextRing = NumberRingQuotientByInt<NumberRing, zn_64::Zn>;
 type CiphertextRing = DoubleRNSRing<NumberRing>;
 ```
 Creating this ring is not completely trivial, since we need to find a suitable `q`.
+Note that [`DoubleRNSRing`] stores the residues modulo each `pi` as 32-bit integers, using `zn_32::Zn`, hence we choose all `pi` to have at most 29 bits.
 ```rust
 # use feanor_math::algorithms::miller_rabin::*;
 # use feanor_math::ring::*;
@@ -99,7 +100,7 @@ fn create_ciphertext_ring(ring_degree: usize, mut number_of_rns_factors: usize) 
     let m = ring_degree * 2;
     let mut rns_factors = Vec::new();
     // `current` should always be `= 1 mod m`
-    let mut current = (1 << 57) - ((1 << 57) % m) + 1;
+    let mut current = (1 << 29) - ((1 << 29) % m) + 1;
     while number_of_rns_factors > 0 {
         if is_prime(StaticRing::<i64>::RING, &(current as i64), 10) {
             rns_factors.push(current);
@@ -109,7 +110,7 @@ fn create_ciphertext_ring(ring_degree: usize, mut number_of_rns_factors: usize) 
     }
     return <CiphertextRing as RingStore>::Type::new(
         Pow2CyclotomicNumberRing::new(m as u64),
-        zn_rns::Zn::new(rns_factors.iter().map(|p| zn_64::Zn::new(*p as u64)).collect(), BigIntRing::RING)
+        zn_rns::Zn::new(rns_factors.iter().map(|p| zn_32::Zn::new(*p as u64)).collect(), BigIntRing::RING)
     );
 }
 
@@ -141,12 +142,12 @@ fn create_ciphertext_ring(ring_degree: usize, bitlength_of_q: usize) -> Cipherte
     let mut rns_factors = sample_primes(
         bitlength_of_q - 10, 
         bitlength_of_q, 
-        57, 
+        29, 
         |bound| largest_prime_leq_congruent_to_one(int_cast(bound, StaticRing::<i64>::RING, BigIntRing::RING), number_ring. mod_p_required_root_of_unity() as i64).map(|p| int_cast(p, BigIntRing::RING, StaticRing::<i64>::RING))
     ).unwrap();
     return <CiphertextRing as RingStore>::Type::new(
         number_ring,
-        zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
+        zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
     );
 }
 
@@ -193,7 +194,7 @@ Instead, we will use similar (but more impactful) techniques when implementing h
 #     rns_factors.sort_unstable_by(|l, r| BigIntRing::RING.cmp(l, r));
 #     return <CiphertextRing as RingStore>::Type::new(
 #         number_ring,
-#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
+#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
 #     );
 # }
 # fn create_plaintext_ring(ring_degree: usize, t: u64) -> PlaintextRing {
@@ -306,15 +307,15 @@ fn create_multiplication_ring(ciphertext_ring: &CiphertextRing) -> CiphertextRin
     let rns_factors = extend_sampled_primes(
         &ciphertext_ring.base_ring().as_iter().map(|RNS_factor| int_cast(*RNS_factor.modulus(), BigIntRing::RING, StaticRing::<i64>::RING)).collect::<Vec<_>>(),
         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 10, 
-        BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 67, 
-        57, 
+        BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 39, 
+        29, 
         |bound| largest_prime_leq_congruent_to_one(int_cast(bound, StaticRing::<i64>::RING, BigIntRing::RING), number_ring.mod_p_required_root_of_unity() as i64).map(|p| int_cast(p, BigIntRing::RING, StaticRing::<i64>::RING))
     ).unwrap().into_iter().map(|p| 
         int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING)
     ).collect::<Vec<_>>();
     return <CiphertextRing as RingStore>::Type::new(
         number_ring,
-        zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(p as u64)).collect(), BigIntRing::RING)
+        zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(p as u64)).collect(), BigIntRing::RING)
     );
 }
 ```
@@ -375,15 +376,15 @@ This leaves us to implement BFV multiplication as follows.
 #     let rns_factors = extend_sampled_primes(
 #         &ciphertext_ring.base_ring().as_iter().map(|RNS_factor| int_cast(*RNS_factor.modulus(), BigIntRing::RING, StaticRing::<i64>::RING)).collect::<Vec<_>>(),
 #         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 10, 
-#         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 67, 
-#         57, 
+#         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 39, 
+#         29, 
 #         |bound| largest_prime_leq_congruent_to_one(int_cast(bound, StaticRing::<i64>::RING, BigIntRing::RING), number_ring.mod_p_required_root_of_unity() as i64).map(|p| int_cast(p, BigIntRing::RING, StaticRing::<i64>::RING))
 #     ).unwrap().into_iter().map(|p| 
 #         int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING)
 #     ).collect::<Vec<_>>();
 #     return <CiphertextRing as RingStore>::Type::new(
 #         number_ring,
-#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(p as u64)).collect(), BigIntRing::RING)
+#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(p as u64)).collect(), BigIntRing::RING)
 #     );
 # }
 fn hom_mul_three_component(
@@ -420,7 +421,7 @@ fn hom_mul_three_component(
     let scale_down_rnsconv = RNSRescalingConversion::new(
         multiplication_ring.base_ring().as_iter().cloned().collect::<Vec<_>>(), 
         ciphertext_ring.base_ring().as_iter().cloned().collect::<Vec<_>>(), 
-        vec![ zn_64::Zn::new(*plaintext_ring.base_ring().modulus() as u64) ], 
+        vec![ zn_32::Zn::new(*plaintext_ring.base_ring().modulus() as u64) ], 
         ciphertext_ring.base_ring().as_iter().map(|Zp| multiplication_ring.base_ring().as_iter().position(|Zp2| Zp2.modulus() == Zp.modulus()).unwrap()).collect::<Vec<_>>()
     );
     debug_assert!(scale_down_rnsconv.input_rings().iter().zip(multiplication_ring.base_ring().as_iter()).all(|(lhs, rhs)| lhs.get_ring() == rhs.get_ring()));
@@ -550,12 +551,12 @@ Finally, let's test this implementation again!
 #     let mut rns_factors = sample_primes(
 #         bitlength_of_q - 10, 
 #         bitlength_of_q, 
-#         57, 
+#         29, 
 #         |bound| largest_prime_leq_congruent_to_one(int_cast(bound, StaticRing::<i64>::RING, BigIntRing::RING), number_ring. mod_p_required_root_of_unity() as i64).map(|p| int_cast(p, BigIntRing::RING, StaticRing::<i64>::RING))
 #     ).unwrap();
 #     return <CiphertextRing as RingStore>::Type::new(
 #         number_ring,
-#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
+#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING) as u64)). collect(), BigIntRing::RING)
 #     );
 # }
 # fn create_plaintext_ring(ring_degree: usize, t: u64) -> PlaintextRing {
@@ -628,15 +629,15 @@ Finally, let's test this implementation again!
 #     let rns_factors = extend_sampled_primes(
 #         &ciphertext_ring.base_ring().as_iter().map(|RNS_factor| int_cast(*RNS_factor.modulus(), BigIntRing::RING, StaticRing::<i64>::RING)).collect::<Vec<_>>(),
 #         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 10, 
-#         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 67, 
-#         57, 
+#         BigIntRing::RING.abs_log2_ceil(ciphertext_ring.base_ring().modulus()).unwrap() * 2 + StaticRing::<i64>::RING.abs_log2_ceil(&(number_ring.rank() as i64)).unwrap() + 39, 
+#         29, 
 #         |bound| largest_prime_leq_congruent_to_one(int_cast(bound, StaticRing::<i64>::RING, BigIntRing::RING), number_ring.mod_p_required_root_of_unity() as i64).map(|p| int_cast(p, BigIntRing::RING, StaticRing::<i64>::RING))
 #     ).unwrap().into_iter().map(|p| 
 #         int_cast(p, StaticRing::<i64>::RING, BigIntRing::RING)
 #     ).collect::<Vec<_>>();
 #     return <CiphertextRing as RingStore>::Type::new(
 #         number_ring,
-#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_64::Zn::new(p as u64)).collect(), BigIntRing::RING)
+#         zn_rns::Zn::new(rns_factors.into_iter().map(|p| zn_32::Zn::new(p as u64)).collect(), BigIntRing::RING)
 #     );
 # }
 # fn hom_mul_three_component(
@@ -670,7 +671,7 @@ Finally, let's test this implementation again!
 #     let scale_down_rnsconv = RNSRescalingConversion::new(
 #         multiplication_ring.base_ring().as_iter().cloned().collect::<Vec<_>>(), 
 #         ciphertext_ring.base_ring().as_iter().cloned().collect::<Vec<_>>(), 
-#         vec![ zn_64::Zn::new(*plaintext_ring.base_ring().modulus() as u64) ], 
+#         vec![ zn_32::Zn::new(*plaintext_ring.base_ring().modulus() as u64) ], 
 #         ciphertext_ring.base_ring().as_iter().map(|Zp| multiplication_ring.base_ring().as_iter().position(|Zp2| Zp2.modulus() == Zp.modulus()).unwrap()).collect::<Vec<_>>()
 #     );
 #     debug_assert!(scale_down_rnsconv.input_rings().iter().zip(multiplication_ring.base_ring().as_iter()).all(|(lhs, rhs)| lhs.get_ring() == rhs.get_ring()));

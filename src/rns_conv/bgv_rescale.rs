@@ -6,7 +6,7 @@ use feanor_math::divisibility::DivisibilityRingStore;
 use feanor_math::homomorphism::*;
 use feanor_math::matrix::*;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::primitive_int::*;
 use feanor_math::integer::int_cast;
 use feanor_math::ring::*;
@@ -265,7 +265,7 @@ impl<A> RNSCongruencePreservingBaseConversion<A>
 
         // after the lifting to `intermediate`, we have a value `<= 2b` in absolute value; this must be `<= intermediate/4` for
         // the mod-`t` base conversion to not cause any error
-        let mut current = (1 << 62) / 9;
+        let mut current = ZnBase::MAX_MODULUS as i64;
         while ZZbig.is_lt(
             &ZZbig.prod(intermediate_moduli.iter().map(|rns_factor| int_cast(*rns_factor.modulus(), &ZZbig, ZZ))), 
             &ZZbig.int_hom().mul_ref_map(&b, &8))

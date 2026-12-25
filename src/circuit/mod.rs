@@ -1309,7 +1309,7 @@ use feanor_math::assert_el_eq;
 #[cfg(test)]
 use feanor_math::primitive_int::*;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::Zn;
+use feanor_math::rings::zn::zn_32::Zn;
 #[cfg(test)]
 use feanor_math::rings::extension::FreeAlgebraStore;
 #[cfg(test)]

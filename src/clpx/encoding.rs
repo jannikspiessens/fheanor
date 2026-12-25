@@ -426,51 +426,54 @@ use std::array::from_fn;
 use crate::ciphertext_ring::double_rns_ring::DoubleRNSRingBase;
 
 #[cfg(test)]
-fn test_rns_base() -> zn_rns::Zn<zn_64::Zn, BigIntRing> {
-    zn_rns::Zn::create_from_primes(vec![5598412801, 5665259521, 5698682881, 5715394561, 5732106241, 5771100161, 5821235201, 5899223041, 5921505281, 5966069761, 6032916481, 6155468801], ZZbig)
+fn test_rns_base() -> zn_rns::Zn<zn_32::Zn, BigIntRing> {
+    // primes = 1 mod 85 * 256 (the roots of unity of all test rings), with about as many bits as the
+    // twelve 33-bit primes this test used before zn_32
+    let primes = [536819201, 536797441, 536362241, 536166401, 536101121, 536079361, 535840001, 535709441, 535491841, 535383041, 535296001, 535165441, 535121921, 535034881];
+    zn_rns::Zn::new(primes.into_iter().map(zn_32::Zn::new).collect(), ZZbig)
 }
 
 #[cfg(test)]
-fn test_ring1() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>>>) {
+fn test_ring1() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>>>) {
     let ZZX = DensePolyRing::new(ZZbig, "X");
     let [t] = ZZX.with_wrapped_indeterminate(|X| [X - 2]);
     let number_ring = Pow2CyclotomicNumberRing::new(32);
     let acting_galois_group = number_ring.galois_group().get_group().clone().subgroup([]);
-    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_64::Zn::new(65537), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
+    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_32::Zn::new(65537), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
     let elements = (0..31).map(|i| result.int_hom().map(1 << i)).collect();
     return (result, elements);
 }
 
 #[cfg(test)]
-fn test_ring2() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>>>) {
+fn test_ring2() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>>>) {
     let ZZX = DensePolyRing::new(ZZbig, "X");
     let [t] = ZZX.with_wrapped_indeterminate(|X| [X.pow_ref(2) + X - 2]);
     let number_ring = Pow2CyclotomicNumberRing::new(64);
     let acting_galois_group = number_ring.galois_group().get_group().clone().subgroup([]);
-    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_64::Zn::new(6700417), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
+    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_32::Zn::new(6700417), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
     let elements = (0..31).map(|i| result.int_hom().map(1 << i)).collect();
     return (result, elements);
 }
 
 #[cfg(test)]
-fn test_ring3() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_64::Zn>>>) {
+fn test_ring3() -> (CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>, Vec<El<CLPXPlaintextRing<Pow2CyclotomicNumberRing, zn_32::Zn>>>) {
     let ZZX = DensePolyRing::new(ZZbig, "X");
     let [t] = ZZX.with_wrapped_indeterminate(|X| [X.pow_ref(4) - 2]);
     let number_ring = Pow2CyclotomicNumberRing::new(64);
     let acting_galois_group = number_ring.galois_group().get_group().clone().subgroup([number_ring.galois_group().from_representative(17)]);
-    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_64::Zn::new(257), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
+    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_32::Zn::new(257), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
     let elements = (0..31).map(|i| result.int_hom().map(1 << i))
         .chain((0..31).map(|i| result.mul(result.canonical_gen(), result.int_hom().map(1 << i)))).collect();
     return (result, elements);
 }
 
 #[cfg(test)]
-fn test_ring4() -> (CLPXPlaintextRing<OddSquarefreeCyclotomicNumberRing, zn_64::Zn>, Vec<El<CLPXPlaintextRing<OddSquarefreeCyclotomicNumberRing, zn_64::Zn>>>) {
+fn test_ring4() -> (CLPXPlaintextRing<OddSquarefreeCyclotomicNumberRing, zn_32::Zn>, Vec<El<CLPXPlaintextRing<OddSquarefreeCyclotomicNumberRing, zn_32::Zn>>>) {
     let ZZX = DensePolyRing::new(ZZbig, "X");
     let [t] = ZZX.with_wrapped_indeterminate(|X| [X.pow_ref(5) - 2]);
     let number_ring = OddSquarefreeCyclotomicNumberRing::new(85);
     let acting_galois_group = number_ring.galois_group().get_group().clone().subgroup([number_ring.galois_group().from_representative(18)]);
-    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_64::Zn::new(131071), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
+    let result = CLPXPlaintextRingBase::create::<true>(number_ring, zn_32::Zn::new(131071), ZZX, t, acting_galois_group, Global, STANDARD_CONVOLUTION);
     let elements = (0..15).flat_map(|i| from_fn::<_, 4, _>(|j| result.mul(result.pow(result.canonical_gen(), j), result.int_hom().map(1 << i))).into_iter()).collect();
     return (result, elements);
 }

@@ -4,7 +4,7 @@ use std::convert::identity;
 use feanor_math::integer::BigIntRing;
 use feanor_math::matrix::*;
 use feanor_math::ring::*;
-use feanor_math::rings::zn::zn_64::{ZnEl, Zn, ZnBase};
+use feanor_math::rings::zn::zn_32::{ZnEl, Zn, ZnBase};
 use feanor_math::rings::zn::zn_rns;
 use feanor_math::seq::VectorView;
 use tracing::instrument;

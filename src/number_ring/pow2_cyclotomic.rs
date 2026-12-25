@@ -11,7 +11,7 @@ use feanor_math::primitive_int::StaticRing;
 use feanor_math::ring::*;
 use feanor_math::integer::*;
 use feanor_math::rings::poly::*;
-use feanor_math::rings::zn::zn_64;
+use feanor_math::rings::zn::zn_32;
 use feanor_math::seq::*;
 
 use crate::ntt::FheanorNegacyclicNTT;
@@ -33,7 +33,7 @@ impl Pow2CyclotomicNumberRing {
 }
 
 impl<N> Pow2CyclotomicNumberRing<N>
-    where N: FheanorNegacyclicNTT<zn_64::Zn>
+    where N: FheanorNegacyclicNTT<zn_32::Zn>
 {
     pub fn new_with_ntt(m: u64) -> Self {
         assert!(m > 2);
@@ -52,7 +52,7 @@ impl<N> Pow2CyclotomicNumberRing<N>
 }
 
 impl<N> Debug for Pow2CyclotomicNumberRing<N>
-    where N: FheanorNegacyclicNTT<zn_64::Zn>
+    where N: FheanorNegacyclicNTT<zn_32::Zn>
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "Z[𝝵_{}]", self.m())
@@ -60,7 +60,7 @@ impl<N> Debug for Pow2CyclotomicNumberRing<N>
 }
 
 impl<N> Clone for Pow2CyclotomicNumberRing<N>
-    where N: FheanorNegacyclicNTT<zn_64::Zn>
+    where N: FheanorNegacyclicNTT<zn_32::Zn>
 {    
     fn clone(&self) -> Self {
         Self::new_with_ntt(1 << self.log2_m)
@@ -75,7 +75,7 @@ impl<N> PartialEq for Pow2CyclotomicNumberRing<N> {
 }
 
 impl<N> AbstractNumberRing for Pow2CyclotomicNumberRing<N>
-    where N: FheanorNegacyclicNTT<zn_64::Zn>
+    where N: FheanorNegacyclicNTT<zn_32::Zn>
 {
     type NumberRingQuotientBases = Pow2CyclotomicNumberRingQuotientBases<N, Global>;
 
@@ -91,7 +91,7 @@ impl<N> AbstractNumberRing for Pow2CyclotomicNumberRing<N>
         &self.galois_group
     }
 
-    fn bases_mod_p(&self, Fp: zn_64::Zn) -> Self::NumberRingQuotientBases {
+    fn bases_mod_p(&self, Fp: zn_32::Zn) -> Self::NumberRingQuotientBases {
         return Pow2CyclotomicNumberRingQuotientBases {
             ntt: N::new(Fp, self.log2_m - 1),
             galois_group: self.galois_group.clone(),
@@ -118,7 +118,7 @@ impl<N> AbstractNumberRing for Pow2CyclotomicNumberRing<N>
 }
 
 pub struct Pow2CyclotomicNumberRingQuotientBases<N, A> 
-    where N: FheanorNegacyclicNTT<zn_64::Zn>,
+    where N: FheanorNegacyclicNTT<zn_32::Zn>,
         A: Allocator
 {
     log2_m: usize,
@@ -128,7 +128,7 @@ pub struct Pow2CyclotomicNumberRingQuotientBases<N, A>
 }
 
 impl<N, A> PartialEq for Pow2CyclotomicNumberRingQuotientBases<N, A> 
-    where N: FheanorNegacyclicNTT<zn_64::Zn>,
+    where N: FheanorNegacyclicNTT<zn_32::Zn>,
         A: Allocator
 {
     fn eq(&self, other: &Self) -> bool {
@@ -137,7 +137,7 @@ impl<N, A> PartialEq for Pow2CyclotomicNumberRingQuotientBases<N, A>
 }
 
 impl<N, A> NumberRingQuotientBases for Pow2CyclotomicNumberRingQuotientBases<N, A> 
-    where N: FheanorNegacyclicNTT<zn_64::Zn>,
+    where N: FheanorNegacyclicNTT<zn_32::Zn>,
         A: Allocator
 {
     fn galois_group(&self) -> &CyclotomicGaloisGroup {
@@ -146,8 +146,8 @@ impl<N, A> NumberRingQuotientBases for Pow2CyclotomicNumberRingQuotientBases<N, 
 
     #[instrument(skip_all)]
     fn permute_galois_action<V1, V2>(&self, src: V1, mut dst: V2, galois_element: &GaloisGroupEl)
-        where V1: VectorView<zn_64::ZnEl>,
-            V2: SwappableVectorViewMut<zn_64::ZnEl>
+        where V1: VectorView<zn_32::ZnEl>,
+            V2: SwappableVectorViewMut<zn_32::ZnEl>
     {
         assert_eq!(self.rank(), src.len());
         assert_eq!(self.rank(), dst.len());
@@ -167,7 +167,7 @@ impl<N, A> NumberRingQuotientBases for Pow2CyclotomicNumberRingQuotientBases<N, 
 
     #[instrument(skip_all)]
     fn mult_basis_to_small_basis<V>(&self, mut data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>
+        where V: SwappableVectorViewMut<zn_32::ZnEl>
     {
         let mut input = Vec::with_capacity_in(data.len(), &self.allocator);
         let mut output = Vec::with_capacity_in(data.len(), &self.allocator);
@@ -183,7 +183,7 @@ impl<N, A> NumberRingQuotientBases for Pow2CyclotomicNumberRingQuotientBases<N, 
 
     #[instrument(skip_all)]
     fn small_basis_to_mult_basis<V>(&self, mut data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>
+        where V: SwappableVectorViewMut<zn_32::ZnEl>
     {
         let mut input = Vec::with_capacity_in(data.len(), &self.allocator);
         let mut output = Vec::with_capacity_in(data.len(), &self.allocator);
@@ -205,7 +205,7 @@ impl<N, A> NumberRingQuotientBases for Pow2CyclotomicNumberRingQuotientBases<N, 
         self.ntt.len()
     }
 
-    fn base_ring(&self) -> &zn_64::Zn {
+    fn base_ring(&self) -> &zn_32::Zn {
         RingValue::from_ref(self.ntt.ring().into())
     }
 }
@@ -246,7 +246,7 @@ fn test_pow2_cyclotomic_number_ring_quotient() {
 #[test]
 fn test_permute_galois_automorphism() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(16);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let R = double_rns_ring::DoubleRNSRingBase::new_with_alloc(number_ring, rns_base, Global);
     assert_el_eq!(R, R.pow(R.canonical_gen(), 3), R.get_ring().apply_galois_action(&R.canonical_gen(), &R.acting_galois_group().from_representative(3)));
     assert_el_eq!(R, R.pow(R.canonical_gen(), 6), R.get_ring().apply_galois_action(&R.pow(R.canonical_gen(), 2), &R.acting_galois_group().from_representative(3)));
@@ -255,7 +255,7 @@ fn test_permute_galois_automorphism() {
 #[bench]
 fn bench_permute_galois_action(bencher: &mut test::Bencher) {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(1 << 15);
-    let Fp = zn_64::Zn::new(65537);
+    let Fp = zn_32::Zn::new(65537);
     let number_ring_mod_p = number_ring.bases_mod_p(Fp);
     let input = (0..(1 << 14)).map(|i| Fp.int_hom().map(i)).collect::<Vec<_>>();
     let mut output = (0..(1 << 14)).map(|_| Fp.zero()).collect::<Vec<_>>();

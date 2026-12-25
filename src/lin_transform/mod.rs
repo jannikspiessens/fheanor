@@ -1,7 +1,7 @@
 use std::sync::{MappedRwLockReadGuard, RwLock, RwLockReadGuard};
 
 use feanor_math::primitive_int::StaticRing;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::ring::*;
 use feanor_math::rings::zn::ZnRingStore;
 

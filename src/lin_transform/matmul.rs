@@ -12,7 +12,7 @@ use feanor_math::matrix::OwnedMatrix;
 use feanor_math::primitive_int::*;
 use feanor_math::ring::*;
 use feanor_math::rings::extension::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::seq::*;
 use feanor_math::algorithms::linsolve::{LinSolveRing, LinSolveRingStore};
 use feanor_math::homomorphism::*;

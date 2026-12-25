@@ -315,7 +315,7 @@ impl<V1, V2, R> Debug for RNSFactorsNotASubset<V1, V2, R>
 }
 
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 
 #[test]
 fn test_missing_from_subset() {

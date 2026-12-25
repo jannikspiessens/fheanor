@@ -3,7 +3,7 @@ use feanor_math::matrix::AsPointerToSlice;
 use feanor_math::matrix::Submatrix; 
 use feanor_math::matrix::SubmatrixMut;
 use feanor_math::rings::zn::zn_rns;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::seq::VectorView;
 use feanor_math::serialization::DeserializeWithRing;
 use feanor_math::serialization::SerializeWithRing;

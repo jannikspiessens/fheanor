@@ -12,7 +12,7 @@ use feanor_math::primitive_int::*;
 use feanor_math::ring::*;
 use feanor_math::homomorphism::*;
 use feanor_math::rings::poly::sparse_poly::SparsePolyRing;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::rings::zn::*;
 use feanor_math::seq::subvector::SubvectorView;
 use feanor_math::seq::*;
@@ -436,12 +436,12 @@ fn test_odd_cyclotomic_decomposition_ring() {
 
 #[test]
 fn test_small_coeff_basis_conversion() {
-    let ring = zn_64::Zn::new(241);
+    let ring = zn_32::Zn::new(241);
     let number_ring = CompositeCyclotomicNumberRing::new(3, 5);
     let decomposition = number_ring.bases_mod_p(ring);
 
     let arr_create = |data: [i32; 8]| std::array::from_fn::<_, 8, _>(|i| ring.int_hom().map(data[i]));
-    let assert_arr_eq = |fst: [zn_64::ZnEl; 8], snd: [zn_64::ZnEl; 8]| assert!(
+    let assert_arr_eq = |fst: [zn_32::ZnEl; 8], snd: [zn_32::ZnEl; 8]| assert!(
         fst.iter().zip(snd.iter()).all(|(x, y)| ring.eq_el(x, y)),
         "expected {:?} = {:?}",
         std::array::from_fn::<_, 8, _>(|i| ring.format(&fst[i])),
@@ -502,7 +502,7 @@ fn test_small_coeff_basis_conversion() {
 
 #[test]
 fn test_permute_galois_automorphism() {
-    let Fp = zn_64::Zn::new(257);
+    let Fp = zn_32::Zn::new(257);
     let R = NumberRingQuotientByIntBase::new(CompositeCyclotomicNumberRing::new(5, 3), Fp);
     let gal_el = |x: i64| R.number_ring().galois_group().from_representative(x);
 
@@ -512,22 +512,22 @@ fn test_permute_galois_automorphism() {
     assert_el_eq!(R, ring_literal(&R, &[-1, 1, 0, -1, 1, -1, 0, 1]), R.apply_galois_action(&ring_literal(&R, &[0, 0, 0, 0, 1, 0, 0, 0]), &gal_el(2)));
 }
 // timings of the conversions between small and mult basis for m = 21 2^11 (n = 12288) modulo a
-// single 57-bit prime, and of their odd and power-of-two parts; run with
+// single prime (the largest zn_32 supports), and of their odd and power-of-two parts; run with
 // cargo test -r --lib bench_composite_ntt -- --ignored --nocapture
 #[test]
 #[ignore]
 fn bench_composite_ntt() {
     use std::time::Instant;
     let number_ring = CompositeCyclotomicNumberRing::new_with_factors(OddSquarefreeCyclotomicNumberRing::new(21), Pow2CyclotomicNumberRing::new(2048));
-    let p = crate::number_ring::largest_prime_leq_congruent_to_one(1 << 57, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
-    let ring = zn_64::Zn::new(p as u64);
+    let p = crate::number_ring::largest_prime_leq_congruent_to_one(zn_32::ZnBase::MAX_MODULUS as i64, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
+    let ring = zn_32::Zn::new(p as u64);
     let bases = number_ring.bases_mod_p(ring);
     let (r1, r2) = (bases.left_factor.rank(), bases.right_factor.rank());
     let mut rng = oorandom::Rand64::new(1);
     let mut data = (0..(r1 * r2)).map(|_| ring.get_ring().from_primitive_int((rng.rand_u64() % p as u64) as i64)).collect::<Vec<_>>();
     let original = data.clone();
     let reps = 200;
-    let mut time = |name: &str, f: &mut dyn FnMut(&mut [zn_64::ZnEl])| {
+    let mut time = |name: &str, f: &mut dyn FnMut(&mut [zn_32::ZnEl])| {
         let start = Instant::now();
         for _ in 0..reps { f(&mut data[..]); }
         println!("{:<28} {:>10.1?}", name, start.elapsed() / reps);

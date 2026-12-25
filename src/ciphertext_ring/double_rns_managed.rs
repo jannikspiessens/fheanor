@@ -57,7 +57,7 @@ use super::PreparedMultiplicationRing;
 /// # use feanor_math::assert_el_eq;
 /// # use feanor_math::rings::zn::*;
 /// # use feanor_math::rings::extension::FreeAlgebraStore;
-/// # use feanor_math::rings::zn::zn_64::*;
+/// # use feanor_math::rings::zn::zn_32::*;
 /// # use feanor_math::homomorphism::*;
 /// # use feanor_math::ring::*;
 /// # use feanor_math::integer::*;
@@ -93,7 +93,7 @@ pub type ManagedDoubleRNSRing<NumberRing, A = Global> = RingValue<ManagedDoubleR
 impl<NumberRing> ManagedDoubleRNSRingBase<NumberRing, Global> 
     where NumberRing: AbstractNumberRing,
 {
-    pub fn new(number_ring: NumberRing, rns_base: zn_rns::Zn<zn_64::Zn, BigIntRing>) -> RingValue<Self> {
+    pub fn new(number_ring: NumberRing, rns_base: zn_rns::Zn<zn_32::Zn, BigIntRing>) -> RingValue<Self> {
         Self::new_with_alloc(number_ring, rns_base, Global)
     }
 }
@@ -237,7 +237,7 @@ impl<NumberRing, A> ManagedDoubleRNSRingBase<NumberRing, A>
     where NumberRing: AbstractNumberRing,
         A: Allocator + Clone
 {
-    pub fn new_with_alloc(number_ring: NumberRing, rns_base: zn_rns::Zn<zn_64::Zn, BigIntRing>, allocator: A) -> RingValue<ManagedDoubleRNSRingBase<NumberRing, A>> {
+    pub fn new_with_alloc(number_ring: NumberRing, rns_base: zn_rns::Zn<zn_32::Zn, BigIntRing>, allocator: A) -> RingValue<ManagedDoubleRNSRingBase<NumberRing, A>> {
         let result = DoubleRNSRingBase::new_with_alloc(number_ring, rns_base, allocator);
         let zero = result.get_ring().zero_non_fft();
         ManagedDoubleRNSRing::from(ManagedDoubleRNSRingBase { base: result.into(), zero: zero })
@@ -460,7 +460,7 @@ impl<NumberRing, A> ManagedDoubleRNSRingBase<NumberRing, A>
         )
     }
 
-    fn mul_base_internal(&self, lhs: Arc<DoubleRNSElInternal<NumberRing, A>>, rhs: &El<zn_rns::Zn<zn_64::Zn, BigIntRing>>) -> Arc<DoubleRNSElInternal<NumberRing, A>> {
+    fn mul_base_internal(&self, lhs: Arc<DoubleRNSElInternal<NumberRing, A>>, rhs: &El<zn_rns::Zn<zn_32::Zn, BigIntRing>>) -> Arc<DoubleRNSElInternal<NumberRing, A>> {
         self.apply_linear_operation(
             self.zero().internal, 
             lhs,
@@ -724,15 +724,15 @@ impl<NumberRing, A> BGFVCiphertextRing for ManagedDoubleRNSRingBase<NumberRing, 
     }
 
     #[instrument(skip_all)]
-    fn as_representation_wrt_small_generating_set<V>(&self, x: &Self::Element, output: SubmatrixMut<V, zn_64::ZnEl>)
-        where V: AsPointerToSlice<zn_64::ZnEl>
+    fn as_representation_wrt_small_generating_set<V>(&self, x: &Self::Element, output: SubmatrixMut<V, zn_32::ZnEl>)
+        where V: AsPointerToSlice<zn_32::ZnEl>
     {
         self.base.as_representation_wrt_small_generating_set_non_fft(self.to_small_basis(x).unwrap_or(&self.zero), output);
     }
 
     #[instrument(skip_all)]
-    fn from_representation_wrt_small_generating_set<V>(&self, data: Submatrix<V, zn_64::ZnEl>) -> Self::Element
-        where V: AsPointerToSlice<zn_64::ZnEl>
+    fn from_representation_wrt_small_generating_set<V>(&self, data: Submatrix<V, zn_32::ZnEl>) -> Self::Element
+        where V: AsPointerToSlice<zn_32::ZnEl>
     {
         self.from_small_basis(self.base.from_representation_wrt_small_generating_set_non_fft(data))
     }
@@ -1235,7 +1235,7 @@ impl<NumberRing, A> CanHomFrom<BigIntRingBase> for ManagedDoubleRNSRingBase<Numb
     where NumberRing: AbstractNumberRing,
         A: Allocator + Clone
 {
-    type Homomorphism = <zn_rns::ZnBase<zn_64::Zn, BigIntRing> as CanHomFrom<BigIntRingBase>>::Homomorphism;
+    type Homomorphism = <zn_rns::ZnBase<zn_32::Zn, BigIntRing> as CanHomFrom<BigIntRingBase>>::Homomorphism;
 
     fn has_canonical_hom(&self, from: &BigIntRingBase) -> Option<Self::Homomorphism> {
         self.base.base_ring().get_ring().has_canonical_hom(from)
@@ -1258,7 +1258,7 @@ impl<NumberRing, A1, A2, C> CanHomFrom<SingleRNSRingBase<NumberRing, A1, C>> for
     where NumberRing: AbstractNumberRing,
         A1: Allocator + Clone,
         A2: Allocator + Clone,
-        C: ConvolutionAlgorithm<zn_64::ZnBase>
+        C: ConvolutionAlgorithm<zn_32::ZnBase>
 {
     type Homomorphism = <DoubleRNSRingBase<NumberRing, A2> as CanHomFrom<SingleRNSRingBase<NumberRing, A1, C>>>::Homomorphism;
 
@@ -1321,7 +1321,7 @@ impl<NumberRing, A1, A2, C> CanIsoFromTo<SingleRNSRingBase<NumberRing, A1, C>> f
     where NumberRing: AbstractNumberRing,
         A1: Allocator + Clone,
         A2: Allocator + Clone,
-        C: ConvolutionAlgorithm<zn_64::ZnBase>
+        C: ConvolutionAlgorithm<zn_32::ZnBase>
 {
     type Isomorphism = <DoubleRNSRingBase<NumberRing, A2> as CanIsoFromTo<SingleRNSRingBase<NumberRing, A1, C>>>::Isomorphism;
 
@@ -1383,7 +1383,7 @@ use crate::DefaultConvolution;
 
 #[cfg(test)]
 fn ring_and_elements() -> (ManagedDoubleRNSRing<Pow2CyclotomicNumberRing>, Vec<El<ManagedDoubleRNSRing<Pow2CyclotomicNumberRing>>>) {
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let ring = ManagedDoubleRNSRingBase::new(Pow2CyclotomicNumberRing::new(16), rns_base);
     
     let elements = vec![
@@ -1421,7 +1421,7 @@ fn test_inner_product() {
 #[test]
 fn test_thread_safe() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(16);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let ring = Arc::new(ManagedDoubleRNSRingBase::new(number_ring, rns_base));
 
     let test_element = Arc::new(ring.get_ring().from_sum(
@@ -1448,7 +1448,7 @@ fn test_thread_safe() {
 #[test]
 fn test_canonical_hom_from_doublerns() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(16);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let ring = ManagedDoubleRNSRingBase::new(number_ring, rns_base);
 
     let doublerns_ring = RingRef::new(&ring.get_ring().base);
@@ -1471,7 +1471,7 @@ fn test_canonical_hom_from_doublerns() {
 #[test]
 fn test_canonical_hom_from_singlerns() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(16);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(97), zn_64::Zn::new(193)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(97), zn_32::Zn::new(193)], BigIntRing::RING);
     let ring = ManagedDoubleRNSRingBase::new(number_ring.clone(), rns_base.clone());
     let singlerns_ring = SingleRNSRingBase::<_, _, DefaultConvolution>::new(number_ring, rns_base);
     let elements = vec![
@@ -1493,7 +1493,7 @@ fn test_canonical_hom_from_singlerns() {
 #[test]
 fn test_add_result_independent_of_repr() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(4);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let ring = ManagedDoubleRNSRingBase::new(number_ring, rns_base);
     let base = &ring.get_ring().base;
     let reprs_of_11: [Box<dyn Fn() -> ManagedDoubleRNSEl<_, _>>; 4] = [
@@ -1601,7 +1601,7 @@ fn test_serialization() {
 #[test]
 fn test_deadlock() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(4);
-    let rns_base = zn_rns::Zn::new(vec![zn_64::Zn::new(17), zn_64::Zn::new(97)], BigIntRing::RING);
+    let rns_base = zn_rns::Zn::new(vec![zn_32::Zn::new(17), zn_32::Zn::new(97)], BigIntRing::RING);
     let ring = ManagedDoubleRNSRingBase::new(number_ring, rns_base);
     let rns_base = ring.base_ring();
 

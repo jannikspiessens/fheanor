@@ -1,6 +1,6 @@
 use feanor_math::matrix::*;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::integer::*;
 use feanor_math::divisibility::DivisibilityRingStore;
 use feanor_math::ring::*;
@@ -139,7 +139,7 @@ impl<A> RNSOperation for RNSRescalingConversion<A>
 /// # Examples
 /// ```rust
 /// # use feanor_math::ring::*;
-/// # use feanor_math::rings::zn::zn_64::*;
+/// # use feanor_math::rings::zn::zn_32::*;
 /// # use feanor_math::assert_el_eq;
 /// # use feanor_math::homomorphism::*;
 /// # use feanor_math::matrix::*;
@@ -161,7 +161,7 @@ impl<A> RNSOperation for RNSRescalingConversion<A>
 /// We sometimes get an error of `+/- 1`
 /// ```should_panic
 /// # use feanor_math::ring::*;
-/// # use feanor_math::rings::zn::zn_64::*;
+/// # use feanor_math::rings::zn::zn_32::*;
 /// # use feanor_math::assert_el_eq;
 /// # use feanor_math::homomorphism::*;
 /// # use feanor_math::matrix::*;

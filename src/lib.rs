@@ -75,7 +75,7 @@ pub type DefaultConvolution = feanor_math_hexl::conv::HEXLConvolution;
 /// [`NTTConvolution`]: feanor_math::algorithms::convolution::ntt::NTTConvolution
 /// 
 #[cfg(not(feature = "use_hexl"))]
-pub type DefaultConvolution = feanor_math::algorithms::convolution::ntt::NTTConvolution<feanor_math::rings::zn::zn_64::ZnBase, feanor_math::rings::zn::zn_64::ZnFastmulBase, feanor_math::homomorphism::CanHom<feanor_math::rings::zn::zn_64::ZnFastmul, feanor_math::rings::zn::zn_64::Zn>>;
+pub type DefaultConvolution = feanor_math::algorithms::convolution::ntt::NTTConvolution<feanor_math::rings::zn::zn_32::ZnBase, feanor_math::rings::zn::zn_32::ZnFastmulBase, feanor_math::homomorphism::CanHom<feanor_math::rings::zn::zn_32::ZnFastmul, feanor_math::rings::zn::zn_32::Zn>>;
 
 ///
 /// The default algorithm for computing negacyclic NTTs that will be used by 
@@ -101,7 +101,7 @@ pub type DefaultNegacyclicNTT = feanor_math_hexl::hexl::HEXLNegacyclicNTT;
 /// [`RustNegacyclicNTT`]: crate::ntt::RustNegacyclicNTT
 /// 
 #[cfg(not(feature = "use_hexl"))]
-pub type DefaultNegacyclicNTT = crate::ntt::RustNegacyclicNTT<feanor_math::rings::zn::zn_64::Zn>;
+pub type DefaultNegacyclicNTT = crate::ntt::RustNegacyclicNTT<feanor_math::rings::zn::zn_32::Zn>;
 
 ///
 /// The default allocator for ciphertext ring elements, which will be used by all tests and

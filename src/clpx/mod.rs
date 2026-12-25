@@ -12,7 +12,7 @@ use feanor_math::rings::finite::FiniteRing;
 use feanor_math::rings::poly::dense_poly::DensePolyRing;
 use feanor_math::rings::poly::PolyRingStore;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::integer::*;
 use feanor_math::ordered::*;
 use feanor_math::homomorphism::Homomorphism;
@@ -86,9 +86,10 @@ const SAMPLE_PRIMES_MAXOFFSET: usize = SAMPLE_PRIMES_SIZE + SAMPLE_PRIMES_MINOFF
 
 ///
 /// When choosing primes for an RNS base, we restrict to primes of this bitlength.
-/// The reason is that the corresponding quotient rings can be represented by [`zn_64::Zn`].
+/// The reason is that the corresponding quotient rings can be represented by [`zn_32::Zn`],
+/// whose moduli are at most [`zn_32::ZnBase::MAX_MODULUS`] (a bit above `2^29`).
 /// 
-const SAMPLE_PRIMES_SIZE: usize = 57;
+const SAMPLE_PRIMES_SIZE: usize = ZnBase::MAX_MODULUS.ilog2() as usize;
 
 ///
 /// Trait for types that represent an instantiation of CLPX/GBFV.
@@ -702,7 +703,7 @@ pub fn default_impl_rescale_to_C<'a, Inst: ?Sized + CLPXInstantiation>(
         C: &CiphertextRing<Inst>, 
         C_mul: &CiphertextRing<Inst>, 
         tmp_in: &mut OwnedMatrix<El<Zn>>,
-        tmp_out: &mut OwnedMatrix<El<zn_64::Zn>>,
+        tmp_out: &mut OwnedMatrix<El<zn_32::Zn>>,
         rescale: &RNSRescalingConversion,
         c: &El<CiphertextRing<Inst>>
     ) -> El<CiphertextRing<Inst>> {
@@ -812,11 +813,11 @@ fn test_clpx_hom_mul_overflow_mul_by_t() {
     let P = params.create_plaintext_ring::<true>(ZZX.clone(), t, p, acting_galois_group);
     let C = ManagedDoubleRNSRingBase::new(
         P.number_ring().clone(),
-        zn_rns::Zn::new([495617, 496897, 497153, 498689, 499969, 503297, 505601, 506113, 507137, 509441].into_iter().map(zn_64::Zn::new).collect(), ZZbig)
+        zn_rns::Zn::new([495617, 496897, 497153, 498689, 499969, 503297, 505601, 506113, 507137, 509441].into_iter().map(zn_32::Zn::new).collect(), ZZbig)
     );
     let C_mul = ManagedDoubleRNSRingBase::new(
         P.number_ring().clone(),
-        zn_rns::Zn::new([495617, 496897, 497153, 498689, 499969, 503297, 505601, 506113, 507137, 509441, 331777, 281857, 278017, 275201, 257281, 285697, 299521, 326657, 325889, 285953, 355841].into_iter().map(zn_64::Zn::new).collect(), ZZbig)
+        zn_rns::Zn::new([495617, 496897, 497153, 498689, 499969, 503297, 505601, 506113, 507137, 509441, 331777, 281857, 278017, 275201, 257281, 285697, 299521, 326657, 325889, 285953, 355841].into_iter().map(zn_32::Zn::new).collect(), ZZbig)
     );
     // the parameters are very carefully chosen; on the one hand, the extended modulus is large enough to
     // accomodate c0 * c1' + c1 * c0', where each ci, cj' are ring elements with coefficients at most 2 * q

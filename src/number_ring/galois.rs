@@ -8,7 +8,7 @@ use feanor_math::divisibility::DivisibilityRingStore;
 use feanor_math::group::{AbelianGroupBase, AbelianGroupStore, GroupValue, MultGroup, MultGroupEl, SerializableElementGroup};
 use feanor_math::integer::int_cast;
 use feanor_math::rings::finite::FiniteRingStore;
-use feanor_math::rings::zn::zn_64::{Zn, ZnEl};
+use feanor_math::rings::zn::zn_32::{Zn, ZnEl};
 use feanor_math::ring::*;
 use feanor_math::rings::zn::ZnRingStore;
 use feanor_serde::newtype_struct::{DeserializeSeedNewtypeStruct, SerializableNewtypeStruct};

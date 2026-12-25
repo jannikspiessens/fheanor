@@ -2,7 +2,7 @@ use std::alloc::Allocator;
 use std::alloc::Global;
 
 use feanor_math::matrix::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::ring::*;
 use tracing::instrument;
 

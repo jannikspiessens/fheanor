@@ -210,7 +210,7 @@ pub fn poly_circuit_via_norm<P, R>(hypercube_iso: &HypercubeIsomorphism<R>, poly
 #[cfg(test)]
 use feanor_math::assert_el_eq;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::Zn;
+use feanor_math::rings::zn::zn_32::Zn;
 #[cfg(test)]
 use crate::number_ring::hypercube::structure::HypercubeStructure;
 #[cfg(test)]

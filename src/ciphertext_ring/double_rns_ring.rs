@@ -17,7 +17,7 @@ use feanor_math::rings::finite::*;
 use feanor_math::ring::*;
 use feanor_math::rings::poly::dense_poly::DensePolyRing;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::homomorphism::*;
 use feanor_math::seq::*;
 use feanor_math::serialization::*;
@@ -378,23 +378,17 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
     pub fn eq_el_non_fft(&self, lhs: &SmallBasisEl<NumberRing, A>, rhs: &SmallBasisEl<NumberRing, A>) -> bool {
         assert_eq!(self.element_len(), lhs.el_wrt_small_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_small_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                if !self.base_ring().at(i).eq_el(&lhs.el_wrt_small_basis[i * self.rank() + j], &rhs.el_wrt_small_basis[i * self.rank() + j]) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        let rank = self.rank();
+        self.base_ring().as_iter().zip(lhs.el_wrt_small_basis.chunks_exact(rank).zip(rhs.el_wrt_small_basis.chunks_exact(rank)))
+            .all(|(Zp, (lhs, rhs))| lhs.iter().zip(rhs.iter()).all(|(l, r)| Zp.eq_el(l, r)))
     }
 
     #[instrument(skip_all)]
     pub fn negate_inplace_non_fft(&self, val: &mut SmallBasisEl<NumberRing, A>) {
         assert_eq!(self.element_len(), val.el_wrt_small_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).negate_inplace(&mut val.el_wrt_small_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, val) in self.base_ring().as_iter().zip(val.el_wrt_small_basis.chunks_exact_mut(rank)) {
+            val.iter_mut().for_each(|x| Zp.negate_inplace(x));
         }
     }
 
@@ -408,20 +402,19 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
     pub fn sub_assign_non_fft(&self, lhs: &mut SmallBasisEl<NumberRing, A>, rhs: &SmallBasisEl<NumberRing, A>) {
         assert_eq!(self.element_len(), lhs.el_wrt_small_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_small_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).sub_assign_ref(&mut lhs.el_wrt_small_basis[i * self.rank() + j], &rhs.el_wrt_small_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_small_basis.chunks_exact_mut(rank).zip(rhs.el_wrt_small_basis.chunks_exact(rank))) {
+            lhs.iter_mut().zip(rhs.iter()).for_each(|(l, r)| Zp.sub_assign_ref(l, r));
         }
     }
 
     #[instrument(skip_all)]
     pub fn mul_scalar_assign_non_fft(&self, lhs: &mut SmallBasisEl<NumberRing, A>, rhs: &El<zn_rns::Zn<Zn, BigIntRing>>) {
         assert_eq!(self.element_len(), lhs.el_wrt_small_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).mul_assign_ref(&mut lhs.el_wrt_small_basis[i * self.rank() + j], self.base_ring().get_congruence(rhs).at(i));
-            }
+        let rank = self.rank();
+        let rhs = self.base_ring().get_congruence(rhs);
+        for (i, (Zp, lhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_small_basis.chunks_exact_mut(rank)).enumerate() {
+            lhs.iter_mut().for_each(|l| Zp.mul_assign_ref(l, rhs.at(i)));
         }
     }
 
@@ -429,10 +422,9 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
     pub fn add_assign_non_fft(&self, lhs: &mut SmallBasisEl<NumberRing, A>, rhs: &SmallBasisEl<NumberRing, A>) {
         assert_eq!(self.element_len(), lhs.el_wrt_small_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_small_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).add_assign_ref(&mut lhs.el_wrt_small_basis[i * self.rank() + j], &rhs.el_wrt_small_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_small_basis.chunks_exact_mut(rank).zip(rhs.el_wrt_small_basis.chunks_exact(rank))) {
+            lhs.iter_mut().zip(rhs.iter()).for_each(|(l, r)| Zp.add_assign_ref(l, r));
         }
     }
 
@@ -441,10 +433,11 @@ impl<NumberRing, A> DoubleRNSRingBase<NumberRing, A>
         where V: IntoIterator<Item = El<<Self as RingExtension>::BaseRing>>
     {
         let mut result = self.zero_non_fft().el_wrt_small_basis;
+        let rank = self.rank();
         for (j, x) in vec.into_iter().enumerate() {
             let congruence = self.base_ring().get_ring().get_congruence(&x);
-            for i in 0..self.base_ring().len() {
-                result[i * self.rank() + j] = self.base_ring().at(i).clone_el(congruence.at(i));
+            for (i, Zp) in self.base_ring().as_iter().enumerate() {
+                result[i * rank + j] = Zp.clone_el(congruence.at(i));
             }
         }
         for i in 0..self.base_ring().len() {
@@ -699,10 +692,9 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     fn add_assign_ref(&self, lhs: &mut Self::Element, rhs: &Self::Element) {
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).add_assign_ref(&mut lhs.el_wrt_mult_basis[i * self.rank() + j], &rhs.el_wrt_mult_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact_mut(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            lhs.iter_mut().zip(rhs.iter()).for_each(|(l, r)| Zp.add_assign_ref(l, r));
         }
     }
 
@@ -714,10 +706,9 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     fn sub_assign_ref(&self, lhs: &mut Self::Element, rhs: &Self::Element) {
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).sub_assign_ref(&mut lhs.el_wrt_mult_basis[i * self.rank() + j], &rhs.el_wrt_mult_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact_mut(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            lhs.iter_mut().zip(rhs.iter()).for_each(|(l, r)| Zp.sub_assign_ref(l, r));
         }
     }
 
@@ -728,10 +719,9 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     #[instrument(skip_all)]
     fn negate_inplace(&self, lhs: &mut Self::Element) {
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).negate_inplace(&mut lhs.el_wrt_mult_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, lhs) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact_mut(rank)) {
+            lhs.iter_mut().for_each(|x| Zp.negate_inplace(x));
         }
     }
 
@@ -743,10 +733,9 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     fn mul_assign_ref(&self, lhs: &mut Self::Element, rhs: &Self::Element) {
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                self.base_ring().at(i).mul_assign_ref(&mut lhs.el_wrt_mult_basis[i * self.rank() + j], &rhs.el_wrt_mult_basis[i * self.rank() + j]);
-            }
+        let rank = self.rank();
+        for (Zp, (lhs, rhs)) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact_mut(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank))) {
+            lhs.iter_mut().zip(rhs.iter()).for_each(|(l, r)| Zp.mul_assign_ref(l, r));
         }
     }
 
@@ -804,13 +793,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
         assert_eq!(self.element_len(), rhs.el_wrt_mult_basis.len());
         assert_eq!(self.element_len(), summand.el_wrt_mult_basis.len());
 
-        for i in 0..self.base_ring().len() {
-            for j in 0..self.rank() {
-                summand.el_wrt_mult_basis[i * self.rank() + j] = self.base_ring().at(i).fma(
-                    &lhs.el_wrt_mult_basis[i * self.rank() + j], 
-                    &rhs.el_wrt_mult_basis[i * self.rank() + j],
-                    summand.el_wrt_mult_basis[i * self.rank() + j]
-                );
+        let rank = self.rank();
+        for (Zp, (summand, (lhs, rhs))) in self.base_ring().as_iter().zip(summand.el_wrt_mult_basis.chunks_exact_mut(rank).zip(lhs.el_wrt_mult_basis.chunks_exact(rank).zip(rhs.el_wrt_mult_basis.chunks_exact(rank)))) {
+            for (s, (l, r)) in summand.iter_mut().zip(lhs.iter().zip(rhs.iter())) {
+                *s = Zp.fma(l, r, *s);
             }
         }
         return summand;
@@ -823,11 +809,10 @@ impl<NumberRing, A> RingBase for DoubleRNSRingBase<NumberRing, A>
     #[instrument(skip_all)]
     fn mul_assign_int(&self, lhs: &mut Self::Element, rhs: i32) {
         assert_eq!(self.element_len(), lhs.el_wrt_mult_basis.len());
-        for i in 0..self.base_ring().len() {
-            let rhs_mod_p = self.base_ring().at(i).get_ring().from_int(rhs);
-            for j in 0..self.rank() {
-                self.base_ring().at(i).mul_assign_ref(&mut lhs.el_wrt_mult_basis[i * self.rank() + j], &rhs_mod_p);
-            }
+        let rank = self.rank();
+        for (Zp, lhs) in self.base_ring().as_iter().zip(lhs.el_wrt_mult_basis.chunks_exact_mut(rank)) {
+            let rhs_mod_p = Zp.get_ring().from_int(rhs);
+            lhs.iter_mut().for_each(|l| Zp.mul_assign_ref(l, &rhs_mod_p));
         }
     }
 

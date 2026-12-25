@@ -15,7 +15,8 @@ use feanor_math::pid::PrincipalIdealRingStore;
 use feanor_math::ring::*;
 use feanor_math::rings::finite::FiniteRing;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
+use feanor_math::rings::zn::zn_64;
 use feanor_math::integer::*;
 use feanor_math::homomorphism::Homomorphism;
 use feanor_math::rings::extension::FreeAlgebraStore;
@@ -88,9 +89,10 @@ const SAMPLE_PRIMES_MAXOFFSET: usize = SAMPLE_PRIMES_SIZE + SAMPLE_PRIMES_MINOFF
 
 ///
 /// When choosing primes for an RNS base, we restrict to primes of this bitlength.
-/// The reason is that the corresponding quotient rings can be represented by [`zn_64::Zn`].
+/// The reason is that the corresponding quotient rings can be represented by [`zn_32::Zn`],
+/// whose moduli are at most [`zn_32::ZnBase::MAX_MODULUS`] (a bit above `2^29`).
 /// 
-const SAMPLE_PRIMES_SIZE: usize = 57;
+const SAMPLE_PRIMES_SIZE: usize = ZnBase::MAX_MODULUS.ilog2() as usize;
 
 pub type SecretKeyDistribution = bgv::SecretKeyDistribution;
 
@@ -825,8 +827,8 @@ impl<A: Allocator + Clone , C: FheanorNegacyclicNTT<Zn>> BFVInstantiation for Po
 
     type NumberRing = Pow2CyclotomicNumberRing<C>;
     type CiphertextRing = ManagedDoubleRNSRingBase<Pow2CyclotomicNumberRing<C>, A>;
-    type PlaintextRing = NumberRingQuotientByIntBase<Pow2CyclotomicNumberRing<C>, Zn>;
-    type PlaintextZnRing = ZnBase;
+    type PlaintextRing = NumberRingQuotientByIntBase<Pow2CyclotomicNumberRing<C>, zn_64::Zn>;
+    type PlaintextZnRing = zn_64::ZnBase;
 
     #[instrument(skip_all)]
     fn number_ring(&self) -> &Pow2CyclotomicNumberRing<C> {
@@ -835,7 +837,7 @@ impl<A: Allocator + Clone , C: FheanorNegacyclicNTT<Zn>> BFVInstantiation for Po
 
     #[instrument(skip_all)]
     fn create_plaintext_ring(&self, t: El<BigIntRing>) -> PlaintextRing<Self> {
-        NumberRingQuotientByIntBase::new(self.number_ring().clone(), Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
+        NumberRingQuotientByIntBase::new(self.number_ring().clone(), zn_64::Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
     }
 
     #[instrument(skip_all)]
@@ -1009,8 +1011,8 @@ impl<A: Allocator + Clone > BFVInstantiation for CompositeBFV<A> {
 
     type NumberRing = CompositeCyclotomicNumberRing;
     type CiphertextRing = ManagedDoubleRNSRingBase<CompositeCyclotomicNumberRing, A>;
-    type PlaintextRing = NumberRingQuotientByIntBase<CompositeCyclotomicNumberRing, Zn>;
-    type PlaintextZnRing = ZnBase;
+    type PlaintextRing = NumberRingQuotientByIntBase<CompositeCyclotomicNumberRing, zn_64::Zn>;
+    type PlaintextZnRing = zn_64::ZnBase;
 
     #[instrument(skip_all)]
     fn number_ring(&self) -> &CompositeCyclotomicNumberRing {
@@ -1019,7 +1021,7 @@ impl<A: Allocator + Clone > BFVInstantiation for CompositeBFV<A> {
 
     #[instrument(skip_all)]
     fn create_plaintext_ring(&self, t: El<BigIntRing>) -> PlaintextRing<Self> {
-        NumberRingQuotientByIntBase::new(self.number_ring().clone(), Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
+        NumberRingQuotientByIntBase::new(self.number_ring().clone(), zn_64::Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
     }
     
     #[instrument(skip_all)]
@@ -1118,8 +1120,8 @@ impl<A: Allocator + Clone , C: FheanorConvolution<Zn>> BFVInstantiation for Comp
 
     type NumberRing = CompositeCyclotomicNumberRing;
     type CiphertextRing = SingleRNSRingBase<CompositeCyclotomicNumberRing, A, C>;
-    type PlaintextRing = NumberRingQuotientByIntBase<CompositeCyclotomicNumberRing, Zn>;
-    type PlaintextZnRing = ZnBase;
+    type PlaintextRing = NumberRingQuotientByIntBase<CompositeCyclotomicNumberRing, zn_64::Zn>;
+    type PlaintextZnRing = zn_64::ZnBase;
 
     #[instrument(skip_all)]
     fn number_ring(&self) -> &CompositeCyclotomicNumberRing {
@@ -1128,7 +1130,7 @@ impl<A: Allocator + Clone , C: FheanorConvolution<Zn>> BFVInstantiation for Comp
 
     #[instrument(skip_all)]
     fn create_plaintext_ring(&self, t: El<BigIntRing>) -> PlaintextRing<Self> {
-        NumberRingQuotientByIntBase::new(self.number_ring().clone(), Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
+        NumberRingQuotientByIntBase::new(self.number_ring().clone(), zn_64::Zn::new(int_cast(t, ZZi64, ZZbig) as u64))
     }
 
     #[instrument(skip_all)]
@@ -1177,11 +1179,11 @@ pub fn force_double_rns_repr<NumberRing, A>(C: &ManagedDoubleRNSRing<NumberRing,
     C.get_ring().into_doublerns(x).map(|x| C.get_ring().from_doublerns(x)).unwrap_or(C.zero())
 }
 
-fn t_fits_zn_64<I>(ZZ: I, t: &El<I>) -> Option<Zn>
+fn t_fits_zn_32<I>(ZZ: I, t: &El<I>) -> Option<Zn>
     where I: RingStore,
         I::Type: IntegerRing
 {
-    if ZZ.abs_log2_ceil(t).unwrap() <= 50 {
+    if ZZ.abs_log2_ceil(t).unwrap() <= ZnBase::MAX_MODULUS.ilog2() as usize {
         Some(Zn::new(int_cast(ZZ.clone_el(t), ZZi64, ZZ) as u64))
     } else {
         None
@@ -1195,8 +1197,8 @@ pub fn temporarily_extend_rns_base<'a>(current: &'a zn_rns::Zn<Zn, BigIntRing>, 
     let extended_rns_base = extend_sampled_primes(
         &current.as_iter().map(|ring| int_cast(*ring.modulus() as i64, ZZbig, ZZi64)).collect::<Vec<_>>(),
         new_log2_modulus + 10,
-        new_log2_modulus + 67,
-        57,
+        new_log2_modulus + 10 + SAMPLE_PRIMES_SIZE,
+        SAMPLE_PRIMES_SIZE,
         |bound| prev_prime(ZZbig, bound)
     ).unwrap().into_iter().map(|modulus| Zn::new(int_cast(modulus, ZZi64, ZZbig) as u64)).collect::<Vec<_>>();
 
@@ -1277,9 +1279,9 @@ pub fn default_impl_rescale_to_C<'a, Inst: ?Sized + BFVInstantiation>(
     assert!(C.number_ring() == C_mul.number_ring());
     assert_eq!(C.get_ring().small_generating_set_len(), C_mul.get_ring().small_generating_set_len());
     let ZZ = P.base_ring().integer_ring();
-    // we treat the case that Zt can be represented using zn_64::Zn separately, since it is 
+    // we treat the case that Zt can be represented using zn_32::Zn separately, since it is 
     // common and can be implemented more efficiently
-    if let Some(Zt) = t_fits_zn_64(ZZ, P.base_ring().modulus()) && ZZbig.is_unit(&ZZbig.gcd(&int_cast(*Zt.modulus(), ZZbig, ZZi64), C_mul.base_ring().modulus())) {
+    if let Some(Zt) = t_fits_zn_32(ZZ, P.base_ring().modulus()) && ZZbig.is_unit(&ZZbig.gcd(&int_cast(*Zt.modulus(), ZZbig, ZZi64), C_mul.base_ring().modulus())) {
         let rescale = RNSRescalingConversion::new_with_alloc(
             C_mul.base_ring().as_iter().cloned().collect(), 
             C.base_ring().as_iter().cloned().collect(),
@@ -1316,9 +1318,9 @@ pub fn default_impl_rescale_to_C<'a, Inst: ?Sized + BFVInstantiation>(
             C: &CiphertextRing<Inst>, 
             C_mul: &CiphertextRing<Inst>, 
             tmp_in_out: &mut OwnedMatrix<El<Zn>>,
-            tmp_extended: &mut OwnedMatrix<El<zn_64::Zn>>,
+            tmp_extended: &mut OwnedMatrix<El<zn_32::Zn>>,
             to_extended: &RNSSharedBaseConversion,
-            t_mod_extended: &[El<zn_64::Zn>],
+            t_mod_extended: &[El<zn_32::Zn>],
             rescale: &RNSRescalingConversion,
             c: &El<CiphertextRing<Inst>>
         ) -> El<CiphertextRing<Inst>> {

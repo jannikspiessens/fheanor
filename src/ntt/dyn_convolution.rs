@@ -101,7 +101,7 @@ impl<C, R> ConvolutionAlgorithm<R> for DynConvolutionAlgorithmConvolution<R, C>
 #[cfg(test)]
 use feanor_math::primitive_int::StaticRing;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::{Zn, ZnBase};
+use feanor_math::rings::zn::zn_32::{Zn, ZnBase};
 #[cfg(test)]
 use std::alloc::Global;
 #[cfg(test)]

@@ -16,7 +16,7 @@ use feanor_math::primitive_int::*;
 use feanor_math::ring::*;
 use feanor_math::homomorphism::*;
 use feanor_math::rings::poly::sparse_poly::SparsePolyRing;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::rings::zn::*;
 use feanor_mempool::dynsize::DynLayoutMempool;
 use feanor_mempool::AllocArc;
@@ -354,8 +354,6 @@ impl DenseMatrix {
 
     fn new(ring: &Zn, entries: &[ZnEl]) -> Self {
         let q = *ring.modulus() as u128;
-        // a representative is read directly from the newtype `ZnEl`
-        assert_eq!(5, zn_el_representative(ring.get_ring().from_primitive_int(5)));
         let two_64_mod_q = ((1u128 << 64) % q) as u64;
         Self {
             n: entries.len().isqrt(),
@@ -369,9 +367,9 @@ impl DenseMatrix {
     ///
     /// Replaces each consecutive block of `n` elements of `data` by its product with this
     /// `n x n` matrix. The products of a row are summed up exactly in 128 bits and reduced once,
-    /// by Shoup's multiplication. The inputs are the representatives in `[0, 6q]` of `zn_64` (as
-    /// left by the NTTs), which avoids the data-dependent branches of reducing them completely;
-    /// since `zn_64` requires `q <= 2^62 / 9`, a sum of `32` products is below `2^126`.
+    /// by Shoup's multiplication. The inputs are the representatives in `[0, 6q]` of `zn_32` (as
+    /// left by the NTTs, read by `any_lift()`), which avoids the data-dependent branches of reducing
+    /// them completely; since `zn_32` requires `q < 2^30`, a sum of `32` products is below `2^68`.
     /// 
     fn apply_many(&self, ring: &Zn, data: &mut [ZnEl]) {
         // a constant length lets the compiler unroll the inner products, e.g. for m = 21
@@ -391,7 +389,7 @@ impl DenseMatrix {
         let mut x = [0u64; DENSE_MATRICES_MAX_RANK];
         for block in data.chunks_exact_mut(n) {
             for (x, a) in x.iter_mut().zip(block.iter()) {
-                *x = zn_el_representative(*a);
+                *x = ring.any_lift(*a) as u64;
             }
             for (out, row) in block.iter_mut().zip(self.entries.chunks_exact(n)) {
                 let mut sum = 0u128;
@@ -411,15 +409,6 @@ impl DenseMatrix {
             }
         }
     }
-}
-
-///
-/// The representative of `x` in `[0, 6q]` that `zn_64` stores, i.e. without reducing it modulo `q`.
-/// `ZnEl` is a newtype around this `u64`, but has no public accessor for it.
-/// 
-fn zn_el_representative(x: ZnEl) -> u64 {
-    // sound, since `ZnEl` consists of exactly one `u64` (which the transmute checks for the size)
-    unsafe { std::mem::transmute::<ZnEl, u64>(x) }
 }
 
 /// The largest rank for which [`OddSquarefreeCyclotomicDecomposedNumberRing`] uses dense matrices
@@ -665,7 +654,7 @@ fn test_odd_cyclotomic_decomposition_ring() {
 
 #[test]
 fn test_permute_galois_automorphism() {
-    let Fp = zn_64::Zn::new(257);
+    let Fp = zn_32::Zn::new(257);
     let R = NumberRingQuotientByIntBase::new(OddSquarefreeCyclotomicNumberRing::new(7), Fp);
     let gal_el = |x: i64| R.acting_galois_group().from_representative(x);
 
@@ -694,7 +683,7 @@ fn test_compute_coeffinf_to_powinf_expansion() {
 fn test_dense_matrices() {
     for m in [21, 33] {
         let number_ring = OddSquarefreeCyclotomicNumberRing::new(m);
-        let p = largest_prime_leq_congruent_to_one(1 << 57, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
+        let p = largest_prime_leq_congruent_to_one(ZnBase::MAX_MODULUS as i64, number_ring.mod_p_required_root_of_unity() as i64).unwrap();
         let ring = Zn::new(p as u64);
         let bases = number_ring.bases_mod_p(ring);
         assert!(bases.dense_matrices.is_some());

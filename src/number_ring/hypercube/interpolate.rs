@@ -172,7 +172,7 @@ use feanor_math::rings::local::AsLocalPIR;
 #[cfg(test)]
 use feanor_math::rings::poly::dense_poly::DensePolyRing;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::Zn;
+use feanor_math::rings::zn::zn_32::Zn;
 use tracing::instrument;
 
 use crate::NiceZn;

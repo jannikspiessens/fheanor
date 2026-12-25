@@ -66,12 +66,12 @@ assert!(BigIntRing::RING.is_one(&signed_gcd(BigIntRing::RING.clone_el(C_initial.
 ```
 We choose the size of the RLWE modulus `q` to be between `210` and `220` bits - this choice (together with `N = 8192`) gives 128 bits of security, according to "Security Guidelines for Implementing Homomorphic Encryption" <https://ia.cr/2024/463>.
 We will later derive the other moduli in the modulus chain `q', q'', ...` from `q` by "dropping" factors of `q`.
-This works, since `q` is chosen as a product of many approximately 57 bit long primes.
+This works, since `q` is chosen as a product of many primes of at most 29 bits.
 These primes are also known as the RNS base of `q`.
 
 Note also that the ciphertext and plaintext moduli are not part of the "BGV instantiation" - the rationale behind this is that it is quite reasonable to consider BGV encryptions w.r.t. different plain-or ciphertext moduli in a single use case.
 Moreover, we check that `t` is coprime to `q`, otherwise there is no security (this is also checked at encryption time by the library).
-However, since `q` is sampled using large primes of up to 57 bits, this is unlikely to be a problem.
+However, since `q` is sampled using large primes of up to 29 bits, this is unlikely to be a problem.
 
 Next, let's generate the keys we will require later.
 Since the type of the ciphertext ring depends on the type of the chosen parameters, all further functions are associated functions of `Pow2BGV`.
@@ -227,13 +227,13 @@ The naïve way would be to compute
 # ));
 # let enc_x = Pow2BGV::enc_sym(&P, &C_initial, &mut rng, &x, &sk, 3.2);
 let enc_x_sqr = Pow2BGV::hom_mul(&P, &C_initial, &C_initial, Pow2BGV::clone_ct(&P, &C_initial, &enc_x), enc_x, &rk);
-assert_eq!(96, Pow2BGV::noise_budget(&P, &C_initial, &enc_x_sqr, &sk));
+assert_eq!(121, Pow2BGV::noise_budget(&P, &C_initial, &enc_x_sqr, &sk));
 
 let enc_x_pow4 = Pow2BGV::hom_mul(&P, &C_initial, &C_initial, Pow2BGV::clone_ct(&P, &C_initial, &enc_x_sqr), enc_x_sqr, &rk);
-assert_eq!(0, Pow2BGV::noise_budget(&P, &C_initial, &enc_x_pow4, &sk)); // this is 0, i.e. noise overflow
+assert_eq!(21, Pow2BGV::noise_budget(&P, &C_initial, &enc_x_pow4, &sk));
 ```
-By querying the noise budget (note that determining the noise budget requires the secret key), we see that 96 bits are left after the first multiplication, and it is 0 after the second multiplication.
-This means that the noise became too large, and the decryption would just return some random ring element, unrelated to the actual result.
+By querying the noise budget (note that determining the noise budget requires the secret key), we see that 121 bits are left after the first multiplication, but only 21 after the second multiplication.
+Once the noise budget reaches 0, the noise is too large, and the decryption would just return some random ring element, unrelated to the actual result.
 
 However, we can decrease the noise growth that happens during the second multiplication by performing a modulus-switch to a new ciphertext modulus `q'`.
 Note that finding the right size of `q'` is, in general, not so easy, since it requires an estimate of the current size of the noise in `enc_x_sqr`. 
@@ -273,7 +273,7 @@ Alternatively, these can also determined manually: [`BGVInstantiation::mod_switc
 # let enc_x = Pow2BGV::enc_sym(&P, &C_initial, &mut rng, &x, &sk, 3.2);
 let enc_x_sqr = Pow2BGV::hom_mul(&P, &C_initial, &C_initial, Pow2BGV::clone_ct(&P, &C_initial, &enc_x), enc_x, &rk);
 
-let num_digits_to_drop = 2;
+let num_digits_to_drop = 4;
 let to_drop = drop_rns_factors_balanced(rk.gadget_vector_digits(), num_digits_to_drop);
 let C_new = Pow2BGV::mod_switch_down_C(&C_initial, &to_drop);
 
@@ -286,7 +286,7 @@ assert_eq!(40, Pow2BGV::noise_budget(&P, &C_new, &enc_x_pow4, &sk_modswitch));
 let dec_x_pow4 = Pow2BGV::dec(&P, &C_new, enc_x_pow4, &sk_modswitch);
 assert_el_eq!(&P, P.pow(P.clone_el(&x), 4), &dec_x_pow4);
 ```
-Indeed, there is no noise overflow anymore!
+Indeed, the noise budget left after the second multiplication is now 40 bits instead of 21!
 
 We can even reduce the noise growth slightly more by using hybrid key switching as follows.
 ```rust
@@ -321,7 +321,7 @@ We can even reduce the noise growth slightly more by using hybrid key switching 
 # let enc_x = Pow2BGV::enc_sym(&P, &C_initial, &mut rng, &x, &sk, 3.2);
 let enc_x_sqr = Pow2BGV::hom_mul(&P, &C_initial, &C_initial, Pow2BGV::clone_ct(&P, &C_initial, &enc_x), enc_x, &rk);
 
-let num_digits_to_drop = 2;
+let num_digits_to_drop = 4;
 let to_drop = drop_rns_factors_balanced(rk.gadget_vector_digits(), num_digits_to_drop);
 let C_new = Pow2BGV::mod_switch_down_C(&C_initial, &to_drop);
 
@@ -331,7 +331,7 @@ let sk_modswitch = Pow2BGV::mod_switch_sk(&C_new, &C_initial, &sk);
 
 // pass both the ring `C_new` where the ciphertext lives, and the ring `C_initial` where the `rk` lives
 let enc_x_pow4 = Pow2BGV::hom_mul(&P, &C_new, &C_initial, Pow2BGV::clone_ct(&P, &C_new, &enc_x_modswitch), enc_x_modswitch, &rk);
-assert_eq!(78, Pow2BGV::noise_budget(&P, &C_new, &enc_x_pow4, &sk_modswitch));
+assert_eq!(80, Pow2BGV::noise_budget(&P, &C_new, &enc_x_pow4, &sk_modswitch));
 let dec_x_pow4 = Pow2BGV::dec(&P, &C_new, enc_x_pow4, &sk_modswitch);
 assert_el_eq!(&P, P.pow(P.clone_el(&x), 4), &dec_x_pow4);
 ```
@@ -401,7 +401,7 @@ let enc_x_pow4 = modswitch_strategy.evaluate_circuit(
 ).into_iter().next().unwrap();
 let C_new = Pow2BGV::mod_switch_down_C(&C_initial, &enc_x_pow4.dropped_rns_factor_indices);
 let sk_new = Pow2BGV::mod_switch_sk(&C_new, &C_initial, &sk);
-assert_eq!(78, Pow2BGV::noise_budget(&P, &C_new, &enc_x_pow4.data, &sk_new));
+assert_eq!(102, Pow2BGV::noise_budget(&P, &C_new, &enc_x_pow4.data, &sk_new));
 let dec_x_pow4 = Pow2BGV::dec(&P, &C_new, enc_x_pow4.data, &sk_new);
 assert_el_eq!(&P, P.pow(P.clone_el(&x), 4), &dec_x_pow4);
 ```

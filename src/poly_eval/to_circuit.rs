@@ -384,7 +384,7 @@ pub fn poly_to_circuit_with_galois<P, R>(hypercube_iso: &HypercubeIsomorphism<R>
 }
 
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::Zn;
+use feanor_math::rings::zn::zn_32::Zn;
 #[cfg(test)]
 use feanor_math::rings::poly::dense_poly::DensePolyRing;
 #[cfg(test)]

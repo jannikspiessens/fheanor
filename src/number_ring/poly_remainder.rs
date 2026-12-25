@@ -309,7 +309,7 @@ impl<R, C> Clone for CyclotomicPolyReducer<R, C>
 #[cfg(test)]
 use feanor_math::assert_el_eq;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 #[cfg(test)]
 use feanor_math::rings::zn::*;
 #[cfg(test)]

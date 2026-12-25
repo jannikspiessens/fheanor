@@ -12,7 +12,7 @@ use feanor_math::ring::*;
 use feanor_math::integer::{int_cast, BigIntRing, IntegerRingStore};
 use feanor_math::pid::EuclideanRingStore;
 use feanor_math::rings::finite::FiniteRing;
-use feanor_math::rings::zn::zn_64::{Zn, ZnBase, ZnFastmul, ZnFastmulBase};
+use feanor_math::rings::zn::zn_32::{Zn, ZnBase, ZnFastmul, ZnFastmulBase};
 use feanor_math::rings::zn::*;
 
 ///

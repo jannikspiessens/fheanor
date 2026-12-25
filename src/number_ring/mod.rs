@@ -10,7 +10,7 @@ use feanor_math::{delegate, ring::*};
 use feanor_math::rings::extension::FreeAlgebra;
 use feanor_math::rings::finite::FiniteRing;
 use feanor_math::rings::poly::PolyRing;
-use feanor_math::rings::zn::zn_64;
+use feanor_math::rings::zn::zn_32;
 use feanor_math::seq::*;
 
 use crate::number_ring::galois::*;
@@ -134,7 +134,7 @@ pub trait AbstractNumberRing: PartialEq + Clone + Debug {
 
     type NumberRingQuotientBases: NumberRingQuotientBases;
 
-    fn bases_mod_p(&self, Fp: zn_64::Zn) -> Self::NumberRingQuotientBases;
+    fn bases_mod_p(&self, Fp: zn_32::Zn) -> Self::NumberRingQuotientBases;
 
     fn mod_p_required_root_of_unity(&self) -> u64;
 
@@ -198,22 +198,22 @@ pub trait AbstractNumberRing: PartialEq + Clone + Debug {
 /// 
 pub trait NumberRingQuotientBases: PartialEq {
 
-    fn base_ring(&self) -> &zn_64::Zn;
+    fn base_ring(&self) -> &zn_32::Zn;
 
     fn rank(&self) -> usize;
 
     fn small_basis_to_mult_basis<V>(&self, data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>;
+        where V: SwappableVectorViewMut<zn_32::ZnEl>;
 
     fn mult_basis_to_small_basis<V>(&self, data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>;
+        where V: SwappableVectorViewMut<zn_32::ZnEl>;
 
     ///
     /// Applies [`NumberRingQuotientBases::small_basis_to_mult_basis()`] to each consecutive block
     /// of `self.rank()` elements of `data`, which can be faster than separate calls (e.g. for the
     /// factors of a [`composite_cyclotomic::CompositeCyclotomicNumberRing`]).
     /// 
-    fn small_basis_to_mult_basis_many(&self, data: &mut [zn_64::ZnEl]) {
+    fn small_basis_to_mult_basis_many(&self, data: &mut [zn_32::ZnEl]) {
         data.chunks_exact_mut(self.rank()).for_each(|block| self.small_basis_to_mult_basis(block));
     }
 
@@ -222,23 +222,23 @@ pub trait NumberRingQuotientBases: PartialEq {
     /// of `self.rank()` elements of `data`, see
     /// [`NumberRingQuotientBases::small_basis_to_mult_basis_many()`].
     /// 
-    fn mult_basis_to_small_basis_many(&self, data: &mut [zn_64::ZnEl]) {
+    fn mult_basis_to_small_basis_many(&self, data: &mut [zn_32::ZnEl]) {
         data.chunks_exact_mut(self.rank()).for_each(|block| self.mult_basis_to_small_basis(block));
     }
 
     fn coeff_basis_to_small_basis<V>(&self, data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>;
+        where V: SwappableVectorViewMut<zn_32::ZnEl>;
 
     fn small_basis_to_coeff_basis<V>(&self, data: V)
-        where V: SwappableVectorViewMut<zn_64::ZnEl>;
+        where V: SwappableVectorViewMut<zn_32::ZnEl>;
         
     ///
     /// Permutes the components of an element w.r.t. the mult basis to
     /// obtain its image under the given Galois action.
     /// 
     fn permute_galois_action<V1, V2>(&self, src: V1, dst: V2, g: &GaloisGroupEl)
-        where V1: VectorView<zn_64::ZnEl>,
-            V2: SwappableVectorViewMut<zn_64::ZnEl>;
+        where V1: VectorView<zn_32::ZnEl>,
+            V2: SwappableVectorViewMut<zn_32::ZnEl>;
             
     fn galois_group(&self) -> &CyclotomicGaloisGroup;
 }

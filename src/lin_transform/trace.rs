@@ -146,7 +146,7 @@ use feanor_math::rings::finite::FiniteRingStore;
 #[cfg(test)]
 use feanor_math::seq::VectorFn;
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 #[cfg(test)]
 use crate::ntt::dyn_convolution::*;
 #[cfg(test)]

@@ -16,7 +16,7 @@ use feanor_math::ordered::OrderedRingStore;
 use feanor_math::ring::*;
 use feanor_math::rings::extension::*;
 use feanor_math::rings::finite::*;
-use feanor_math::rings::zn::zn_64::{Zn, ZnBase};
+use feanor_math::rings::zn::zn_32::{Zn, ZnBase};
 use feanor_math::rings::zn::{zn_rns, ZnRing};
 use feanor_math::rings::zn::ZnRingStore;
 use feanor_math::divisibility::DivisibilityRingStore;
@@ -58,9 +58,10 @@ pub type RelinKey<Params: BGVInstantiation> = KeySwitchKey<Params>;
 
 ///
 /// When choosing primes for an RNS base, we restrict to primes of this bitlength.
-/// The reason is that the corresponding quotient rings can be represented by [`zn_64::Zn`].
+/// The reason is that the corresponding quotient rings can be represented by [`zn_32::Zn`],
+/// whose moduli are at most [`zn_32::ZnBase::MAX_MODULUS`] (a bit above `2^29`).
 /// 
-const SAMPLE_PRIMES_SIZE: usize = 57;
+const SAMPLE_PRIMES_SIZE: usize = ZnBase::MAX_MODULUS.ilog2() as usize;
 
 ///
 /// Represents one of multiple distributions over `R` that are commonly used
@@ -1397,7 +1398,7 @@ fn test_pow2_bgv_hybrid_key_switch() {
     
     let params = Pow2BGV::new(1 << 8);
     let P = params.create_plaintext_ring(int_cast(257, ZZbig, ZZi64));
-    let C_special = params.create_ciphertext_ring(300..320);
+    let C_special = params.create_ciphertext_ring(165..175);
     assert_eq!(6, C_special.base_ring().len());
 
     let special_modulus_factors = RNSFactorIndexList::from(vec![5], C_special.base_ring().len());
@@ -1446,7 +1447,7 @@ fn test_pow2_bgv_modulus_switch() {
     
     let params = Pow2BGV::new(1 << 8);
     let P = params.create_plaintext_ring(int_cast(257, ZZbig, ZZi64));
-    let C0 = params.create_ciphertext_ring(500..520);
+    let C0 = params.create_ciphertext_ring(255..265);
     assert_eq!(9, C0.base_ring().len());
 
     let sk = Pow2BGV::gen_sk(&C0, &mut rng, SecretKeyDistribution::UniformTernary);
@@ -1491,7 +1492,7 @@ fn test_pow2_modulus_switch_hom_add() {
     
     let params = Pow2BGV::new(1 << 8);
     let P = params.create_plaintext_ring(int_cast(257, ZZbig, ZZi64));
-    let C0 = params.create_ciphertext_ring(500..520);
+    let C0 = params.create_ciphertext_ring(255..265);
     assert_eq!(9, C0.base_ring().len());
 
     let sk = Pow2BGV::gen_sk(&C0, &mut rng, SecretKeyDistribution::UniformTernary);
@@ -1519,7 +1520,7 @@ fn test_pow2_bgv_modulus_switch_rk() {
     
     let params = Pow2BGV::new(1 << 8);
     let P = params.create_plaintext_ring(int_cast(257, ZZbig, ZZi64));
-    let C0 = params.create_ciphertext_ring(500..520);
+    let C0 = params.create_ciphertext_ring(255..265);
     assert_eq!(9, C0.base_ring().len());
 
     let sk = Pow2BGV::gen_sk(&C0, &mut rng, SecretKeyDistribution::UniformTernary);
@@ -1553,7 +1554,7 @@ fn test_mod_switch_repeated() {
     
     let params = Pow2BGV::new(1 << 8);
     let P = params.create_plaintext_ring(int_cast(17, ZZbig, ZZi64));
-    let C0 = params.create_ciphertext_ring(790..800);
+    let C0 = params.create_ciphertext_ring(400..410);
     assert_eq!(14, C0.base_ring().len());
 
     let sk = Pow2BGV::gen_sk(&C0, &mut rng, SecretKeyDistribution::UniformTernary);

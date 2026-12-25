@@ -3,7 +3,7 @@ use feanor_math::matrix::*;
 use feanor_math::homomorphism::*;
 use feanor_math::seq::*;
 use feanor_math::rings::zn::*;
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 use feanor_math::divisibility::DivisibilityRingStore;
 use feanor_math::ring::*;
 use feanor_math::ordered::OrderedRingStore;
@@ -53,7 +53,7 @@ pub struct RNSMatrixBaseConversion<A = Global>
     allocator: A
 }
 
-// we currently use `any_lift()`; I haven't yet documented it anywhere, but in fact the largest output of `zn_64::Zn::any_lift()` is currently `6 * modulus()`
+// we currently use `any_lift()`; I haven't yet documented it anywhere, but in fact the largest output of `zn_32::Zn::any_lift()` is currently `6 * modulus()`
 const ZN_ANY_LIFT_FACTOR: i64 = 6;
 
 const BLOCK_SIZE_LOG2: usize = 2;
@@ -272,6 +272,8 @@ impl<A> RNSOperation for RNSMatrixBaseConversion<A>
 }
 
 #[cfg(test)]
+use feanor_math::pid::EuclideanRingStore;
+#[cfg(test)]
 use feanor_math::{assert_el_eq, assert_matrix_eq};
 #[cfg(test)]
 use test::Bencher;
@@ -475,7 +477,7 @@ fn bench_rns_base_conversion(bencher: &mut Bencher) {
     let in_moduli_count = 20;
     let out_moduli_count = 40;
     let cols = 1000;
-    let mut primes = ((1 << 30)..).map(|k| (1 << 10) * k + 1).filter(|p| is_prime(&StaticRing::<i64>::RING, p, 10)).map(|p| Zn::new(p as u64));
+    let mut primes = ((1 << 18)..).map(|k| (1 << 10) * k + 1).filter(|p| is_prime(&StaticRing::<i64>::RING, p, 10)).map(|p| Zn::new(p as u64));
     let in_moduli = primes.by_ref().take(in_moduli_count).collect::<Vec<_>>();
     let out_moduli = primes.take(out_moduli_count).collect::<Vec<_>>();
     let conv = RNSMatrixBaseConversion::new_with_alloc(in_moduli.clone(), out_moduli.clone(), Global);
@@ -503,47 +505,49 @@ fn bench_rns_base_conversion(bencher: &mut Bencher) {
 
 #[test]
 fn test_base_conversion_large() {
+    // 29-bit primes (zn_32), = 1 mod 2^11
     let primes: [i64; 34] = [
-        72057594040066049,
-        288230376150870017,
-        288230376150876161,
-        288230376150878209,
-        288230376150890497,
-        288230376150945793,
-        288230376150956033,
-        288230376151062529,
-        288230376151123969,
-        288230376151130113,
-        288230376151191553,
-        288230376151388161,
-        288230376151422977,
-        288230376151529473,
-        288230376151545857,
-        288230376151554049,
-        288230376151601153,
-        288230376151625729,
-        288230376151683073,
-        288230376151748609,
-        288230376151760897,
-        288230376151779329,
-        288230376151812097,
-        288230376151902209,
-        288230376151951361,
-        288230376151994369,
-        288230376152027137,
-        288230376152061953,
-        288230376152137729,
-        288230376152154113,
-        288230376152156161,
-        288230376152205313,
-        288230376152227841,
-        288230376152340481,
+        268441601,
+        268460033,
+        268496897,
+        268515329,
+        268564481,
+        268576769,
+        268582913,
+        268597249,
+        268613633,
+        268640257,
+        268664833,
+        268670977,
+        268677121,
+        268689409,
+        268718081,
+        268730369,
+        268756993,
+        268761089,
+        268779521,
+        268787713,
+        268797953,
+        268804097,
+        268822529,
+        268840961,
+        268861441,
+        268890113,
+        268916737,
+        268933121,
+        268935169,
+        268947457,
+        269015041,
+        269043713,
+        269049857,
+        269101057,
     ];
     let in_len = 17;
     let from = &primes[..in_len];
     let from_prod = ZZbig.prod(from.iter().map(|p| int_cast(*p, ZZbig, StaticRing::<i64>::RING)));
     let to = &primes[in_len..];
-    let number = ZZbig.get_ring().parse("156545561910861509258548850310120795193837265771491906959215072510998373539323526014165281634346450795208120921520265422129013635769405993324585707811035953253906720513250161495607960734366886366296007741500531044904559075687514262946086011957808717474666493477109586105297965072817051127737667010", 10).unwrap();
+    // a large number below the product of the input moduli
+    let number = ZZbig.euclidean_rem(ZZbig.get_ring().parse("156545561910861509258548850310120795193837265771491906959215072510998373539323526014165281634346450795208120921520265422129013635769405993324585707811035953253906720513250161495607960734366886366296007741500531044904559075687514262946086011957808717474666493477109586105297965072817051127737667010", 10).unwrap(), &from_prod);
     assert!(ZZbig.is_lt(&number, &from_prod));
     
     let from = from.iter().map(|p| Zn::new(*p as u64)).collect::<Vec<_>>();

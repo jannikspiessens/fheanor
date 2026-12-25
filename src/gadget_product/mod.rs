@@ -199,7 +199,7 @@ impl<R: PreparedMultiplicationRing> RNSGadgetProductLhsOperand<R> {
     /// # use feanor_math::assert_el_eq;
     /// # use feanor_math::homomorphism::*;
     /// # use feanor_math::rings::zn::*;
-    /// # use feanor_math::rings::zn::zn_64::*;
+    /// # use feanor_math::rings::zn::zn_32::*;
     /// # use feanor_math::rings::finite::*;
     /// # use feanor_math::integer::BigIntRing;
     /// # use feanor_math::algorithms::fft::cooley_tuckey::CooleyTuckeyFFT;
@@ -236,7 +236,7 @@ impl<R: PreparedMultiplicationRing> RNSGadgetProductLhsOperand<R> {
     /// # use feanor_math::assert_el_eq;
     /// # use feanor_math::homomorphism::*;
     /// # use feanor_math::rings::zn::*;
-    /// # use feanor_math::rings::zn::zn_64::*;
+    /// # use feanor_math::rings::zn::zn_32::*;
     /// # use feanor_math::rings::finite::*;
     /// # use feanor_math::rings::extension::FreeAlgebra;
     /// # use feanor_math::integer::*;
@@ -395,9 +395,9 @@ impl<R: PreparedMultiplicationRing> RNSGadgetProductRhsOperand<R> {
     /// gadget vector should have the propery that any ring element `y` can be represented as
     /// a linear combination `sum_i g[i] * y[i]` with small ring elements `y[i]`.
     /// 
-    pub fn gadget_vector<'b>(&'b self, ring: &'b R) -> impl VectorFn<El<zn_rns::Zn<zn_64::Zn, BigIntRing>>> + use<'b, R>
+    pub fn gadget_vector<'b>(&'b self, ring: &'b R) -> impl VectorFn<El<zn_rns::Zn<zn_32::Zn, BigIntRing>>> + use<'b, R>
         where R: RingExtension,
-            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_64::Zn, BigIntRing>>
+            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_32::Zn, BigIntRing>>
     {
         self.gadget_vector_digits().map_fn(|digit| ring.base_ring().get_ring().from_congruence((0..ring.base_ring().get_ring().len()).map(|i| if digit.contains(&i) {
             ring.base_ring().get_ring().at(i).one()
@@ -449,7 +449,7 @@ impl<R: PreparedMultiplicationRing> RNSGadgetProductRhsOperand<R> {
     /// 
     pub fn new(ring: &R, digits: usize) -> Self 
         where R: RingExtension,
-            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_64::Zn, BigIntRing>>
+            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_32::Zn, BigIntRing>>
     {
         Self::new_with_digits(ring, RNSGadgetVectorDigitIndices::select_digits(digits, ring.base_ring().get_ring().len()))
     }
@@ -463,7 +463,7 @@ impl<R: PreparedMultiplicationRing> RNSGadgetProductRhsOperand<R> {
     /// 
     pub fn new_with_digits(_ring: &R, digits: Box<RNSGadgetVectorDigitIndices>) -> Self 
         where R: RingExtension,
-            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_64::Zn, BigIntRing>>
+            R::BaseRing: RingStore<Type = zn_rns::ZnBase<zn_32::Zn, BigIntRing>>
     {
         assert!(digits.iter().all(|digit| digit.end > digit.start));
         let mut operands = Vec::with_capacity(digits.len());
@@ -521,7 +521,7 @@ use crate::DefaultConvolution;
 #[test]
 fn test_gadget_decomposition() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(4);
-    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring, zn_rns::Zn::create_from_primes(vec![17, 97, 113], BigIntRing::RING));
+    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring, zn_rns::Zn::new(vec![17, 97, 113].into_iter().map(zn_32::Zn::new).collect(), BigIntRing::RING));
     let rns_base = ring.base_ring();
     let from_congruence = |data: &[i32]| rns_base.from_congruence(data.iter().enumerate().map(|(i, c)| rns_base.at(i).int_hom().map(*c)));
     let hom_i32 = ring.base_ring().can_hom(&StaticRing::<i32>::RING).unwrap();
@@ -538,7 +538,7 @@ fn test_gadget_decomposition() {
 #[test]
 fn test_modulus_switch() {
     let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(4);
-    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::create_from_primes(vec![17, 97, 113], BigIntRing::RING));
+    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::new(vec![17, 97, 113].into_iter().map(zn_32::Zn::new).collect(), BigIntRing::RING));
     let rns_base = ring.base_ring();
     let from_congruence = |data: &[i32]| rns_base.from_congruence(data.iter().enumerate().map(|(i, c)| rns_base.at(i).int_hom().map(*c)));
 
@@ -546,13 +546,13 @@ fn test_modulus_switch() {
     rhs.set_component(ring.get_ring(), 0, ring.inclusion().map(from_congruence(&[1, 1, 0])));
     rhs.set_component(ring.get_ring(), 1, ring.inclusion().map(from_congruence(&[0, 0, 1])));
 
-    let smaller_ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::create_from_primes(vec![17, 113], BigIntRing::RING));
+    let smaller_ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::new(vec![17, 113].into_iter().map(zn_32::Zn::new).collect(), BigIntRing::RING));
     let rhs = rhs.modulus_switch(smaller_ring.get_ring(), RNSFactorIndexList::from_ref(&[1], rns_base.len()), ring.get_ring());
     let lhs = RNSGadgetProductLhsOperand::from_element(smaller_ring.get_ring(), &smaller_ring.int_hom().map(1000), 2);
 
     assert_el_eq!(&smaller_ring, smaller_ring.int_hom().map(1000), lhs.gadget_product(&rhs, smaller_ring.get_ring()));
 
-    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::create_from_primes(vec![17, 97, 113, 193, 241], BigIntRing::RING));
+    let ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring.clone(), zn_rns::Zn::new(vec![17, 97, 113, 193, 241].into_iter().map(zn_32::Zn::new).collect(), BigIntRing::RING));
     let rns_base = ring.base_ring();
     let from_congruence = |data: &[i32]| rns_base.from_congruence(data.iter().enumerate().map(|(i, c)| rns_base.at(i).int_hom().map(*c)));
 
@@ -561,7 +561,7 @@ fn test_modulus_switch() {
     rhs.set_component(ring.get_ring(), 1, ring.inclusion().map(from_congruence(&[0, 0, 1000, 1000, 0])));
     rhs.set_component(ring.get_ring(), 2, ring.inclusion().map(from_congruence(&[0, 0, 0, 0, 1000])));
 
-    let smaller_ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring, zn_rns::Zn::create_from_primes(vec![17, 193, 241], BigIntRing::RING));
+    let smaller_ring = SingleRNSRingBase::<_, Global, DefaultConvolution>::new(number_ring, zn_rns::Zn::new(vec![17, 193, 241].into_iter().map(zn_32::Zn::new).collect(), BigIntRing::RING));
     let rhs = rhs.modulus_switch(smaller_ring.get_ring(), RNSFactorIndexList::from_ref(&[1, 2], rns_base.len()), ring.get_ring());
     let lhs = RNSGadgetProductLhsOperand::from_element(smaller_ring.get_ring(), &smaller_ring.int_hom().map(1000), 3);
 

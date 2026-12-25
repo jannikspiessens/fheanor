@@ -86,7 +86,7 @@ impl ElToIRRing for BigIntRingBase {
     }
 }
 
-impl ElToIRRing for zn_64::ZnBase {
+impl<U: zn_64::ZnStorage> ElToIRRing for zn_64::ZnBaseOf<U> {
 
     type ElRepr = i64;
 

@@ -102,7 +102,7 @@ impl<R, Params> AsBFVPlaintext<Params> for R
     }
 }
 
-impl<Params: BFVInstantiation> AsBFVPlaintext<Params> for zn_64::ZnBase {
+impl<U: zn_64::ZnStorage, Params: BFVInstantiation> AsBFVPlaintext<Params> for zn_64::ZnBaseOf<U> {
 
     fn hom_add_to(
         &self, 

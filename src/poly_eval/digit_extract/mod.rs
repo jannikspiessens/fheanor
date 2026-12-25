@@ -758,7 +758,7 @@ pub fn centered_digit_extract_poly<P>(poly_ring: P, e: usize) -> El<P>
     let p = int_cast(p, ZZi64, base_ring.integer_ring());
 
     let null_polys = (0..=e).map(|i| falling_factorial_poly(poly_ring, int_cast(mu(p, i), ZZi64, ZZbig) as usize)).collect::<Vec<_>>();
-    let Fp = zn_64::Zn::new(p as u64).as_field().unwrap();
+    let Fp = zn_32::Zn::new(p as u64).as_field().unwrap();
     let convolution = RNSConvolutionZn::from(RNSConvolution::new(ZZi64.abs_log2_ceil(&(p as i64)).unwrap() + 1));
     let poly_ring_mod_p = DensePolyRing::new_with_convolution(Fp, "X", Global, convolution);
     let mod_p = poly_ring_mod_p.base_ring().can_hom(base_ring.integer_ring()).unwrap();
@@ -858,7 +858,7 @@ pub fn digit_retain_poly<P>(poly_ring: P, e: usize) -> El<P>
 }
 
 #[cfg(test)]
-use feanor_math::rings::zn::zn_64::*;
+use feanor_math::rings::zn::zn_32::*;
 
 #[cfg(test)]
 pub fn cmod(x: i64, y: i64) -> i64 {

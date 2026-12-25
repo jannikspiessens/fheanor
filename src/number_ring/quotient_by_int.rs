@@ -783,7 +783,7 @@ impl<NumberRing, ZnTy1, ZnTy2, A1, A2, C1, C2> CanIsoFromTo<NumberRingQuotientBy
 #[cfg(test)]
 pub fn test_with_number_ring<NumberRing: AbstractNumberRing>(number_ring: NumberRing) {
 
-    let base_ring = zn_64::Zn::new(5);
+    let base_ring = zn_32::Zn::new(5);
     let rank = number_ring.rank();
     let ring = NumberRingQuotientByIntBase::new(number_ring, base_ring);
 

@@ -830,27 +830,27 @@ use crate::number_ring::quotient_by_ideal::NumberRingQuotientByIdealBase;
 use crate::number_ring::quotient_by_ideal::NumberRingQuotientByIdeal;
 
 #[cfg(test)]
-fn test_ring1() -> (NumberRingQuotientByInt<Pow2CyclotomicNumberRing, zn_64::Zn>, HypercubeStructure) {
+fn test_ring1() -> (NumberRingQuotientByInt<Pow2CyclotomicNumberRing, zn_32::Zn>, HypercubeStructure) {
     let galois_group = CyclotomicGaloisGroupBase::new(32);
     let p = galois_group.from_representative(7);
     let gs = vec![galois_group.from_representative(5)];
     let hypercube_structure = HypercubeStructure::new(galois_group.into().full_subgroup(), p, 4, vec![4], gs);
-    let ring = NumberRingQuotientByIntBase::new(Pow2CyclotomicNumberRing::new(32), zn_64::Zn::new(7));
+    let ring = NumberRingQuotientByIntBase::new(Pow2CyclotomicNumberRing::new(32), zn_32::Zn::new(7));
     return (ring, hypercube_structure);
 }
 
 #[cfg(test)]
-fn test_ring2() -> (NumberRingQuotientByInt<Pow2CyclotomicNumberRing, zn_64::Zn>, HypercubeStructure) {
+fn test_ring2() -> (NumberRingQuotientByInt<Pow2CyclotomicNumberRing, zn_32::Zn>, HypercubeStructure) {
     let galois_group = CyclotomicGaloisGroupBase::new(32);
     let gs = vec![galois_group.from_representative(5), galois_group.from_representative(-1)];
     let p = galois_group.from_representative(17);
     let hypercube_structure = HypercubeStructure::new(galois_group.into().full_subgroup(), p, 2, vec![4, 2], gs);
-    let ring = NumberRingQuotientByIntBase::new(Pow2CyclotomicNumberRing::new(32), zn_64::Zn::new(17));
+    let ring = NumberRingQuotientByIntBase::new(Pow2CyclotomicNumberRing::new(32), zn_32::Zn::new(17));
     return (ring, hypercube_structure);
 }
 
 #[cfg(test)]
-fn test_ring3() -> (NumberRingQuotientByInt<CompositeCyclotomicNumberRing, zn_64::Zn>, HypercubeStructure) {
+fn test_ring3() -> (NumberRingQuotientByInt<CompositeCyclotomicNumberRing, zn_32::Zn>, HypercubeStructure) {
     let galois_group = CyclotomicGaloisGroupBase::new(11 * 13);
     let p = galois_group.from_representative(3);
     let gs = vec![galois_group.from_representative(79), galois_group.from_representative(67)];
@@ -861,18 +861,18 @@ fn test_ring3() -> (NumberRingQuotientByInt<CompositeCyclotomicNumberRing, zn_64
         vec![2, 4],
         gs
     );
-    let ring = NumberRingQuotientByIntBase::new(CompositeCyclotomicNumberRing::new(11, 13), zn_64::Zn::new(3));
+    let ring = NumberRingQuotientByIntBase::new(CompositeCyclotomicNumberRing::new(11, 13), zn_32::Zn::new(3));
     return (ring, hypercube_structure);
 }
 
 #[cfg(test)]
-fn test_ring4() -> (NumberRingQuotientByIdeal<Pow2CyclotomicNumberRing, zn_64::Zn>, HypercubeStructure) {
+fn test_ring4() -> (NumberRingQuotientByIdeal<Pow2CyclotomicNumberRing, zn_32::Zn>, HypercubeStructure) {
     let galois_group = CyclotomicGaloisGroupBase::new(64);
     let acting_galois_group = galois_group.get_group().clone().subgroup([galois_group.from_representative(17)]);
     let p = galois_group.from_representative(257);
     let gs = vec![galois_group.from_representative(17)];
     let hypercube_structure = HypercubeStructure::new(acting_galois_group.clone(), p, 1, vec![4], gs);
-    let FpX = DensePolyRing::new(zn_64::Zn::new(257), "X");
+    let FpX = DensePolyRing::new(zn_32::Zn::new(257), "X");
     let [t] = FpX.with_wrapped_indeterminate(|X| [X.pow_ref(4) - 2]);
     let ring = NumberRingQuotientByIdealBase::new::<false>(Pow2CyclotomicNumberRing::new(64), FpX, t, acting_galois_group);
     return (ring, hypercube_structure);
@@ -988,7 +988,7 @@ fn test_serialization() {
     fn test_with_test_ring<R>((ring, hypercube_structure): (R, HypercubeStructure))
         where R: RingStore,
             R::Type: NumberRingQuotient,
-            BaseRing<R>: NiceZn + SerializableElementRing + CanIsoFromTo<zn_64::ZnBase>
+            BaseRing<R>: NiceZn + SerializableElementRing + CanIsoFromTo<zn_32::ZnBase>
     {
         let hypercube = HypercubeIsomorphism::new::<false>(&ring, &hypercube_structure, None);
         let serializer = serde_assert::Serializer::builder().is_human_readable(true).build();

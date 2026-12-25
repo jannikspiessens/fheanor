@@ -59,6 +59,3 @@ panic = "abort"
 [profile.test2]
 inherits = "test"
 
-# the local fork of feanor-math next to this repository (~/projectblind)
-[patch."https://github.com/jannikspiessens/feanor-math.git"]
-feanor-math = { path = "../feanor-math" }

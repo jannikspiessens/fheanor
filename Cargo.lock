@@ -185,6 +185,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 [[package]]
 name = "feanor-math"
 version = "3.5.18"
+source = "git+https://github.com/jannikspiessens/feanor-math.git#e338984d1e35d3ff8f8ff30a74eee080260f109c"
 dependencies = [
  "append-only-vec",
  "atomicbox",

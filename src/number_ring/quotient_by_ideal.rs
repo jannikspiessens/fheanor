@@ -58,7 +58,10 @@ pub struct NumberRingQuotientByIdealBase<NumberRing, ZnTy, A = Global, C = Karat
 {
     number_ring: NumberRing,
     acting_galois_group: Subgroup<CyclotomicGaloisGroup>,
-    generator_powers: Vec<NumberRingQuotientByIdealEl<NumberRing, ZnTy, A, C>>,
+    // X^(s rank) for s < ceil(m / rank); with these, X^j = X^(j mod rank) X^(rank floor(j / rank))
+    // for all j < m (see eval_powers). Storing X^j for all j < m instead takes m rank elements of
+    // the base ring, i.e. tens of GB for m = 2^17, rank = 2^12 and 128-bit p.
+    large_powers: Vec<NumberRingQuotientByIdealEl<NumberRing, ZnTy, A, C>>,
     allocator: A,
     reducer: BarettPolyReducer<ZnTy, C>,
 }
@@ -186,11 +189,11 @@ impl<NumberRing, ZnTy, A, C> NumberRingQuotientByIdealBase<NumberRing, ZnTy, A, 
         let mut result = Self {
             acting_galois_group: acting_galois_group,
             allocator: allocator,
-            generator_powers: Vec::new(),
+            large_powers: Vec::new(),
             number_ring: number_ring,
             reducer: BarettPolyReducer::new(ZpeX, &lifted_gcd, 2 * rank - 2, convolution)
         };
-        log_time::<_, _, LOG, _>("Computing Galois data", |[]| result.init_generator_powers());
+        log_time::<_, _, LOG, _>("Computing Galois data", |[]| result.init_large_powers());
         log_time::<_, _, LOG, _>("Checking acting Galois subgroup", |[]| result.check_galois_group());
         return RingValue::from(result);
     }
@@ -205,11 +208,13 @@ impl<NumberRing, ZnTy, A, C> NumberRingQuotientByIdealBase<NumberRing, ZnTy, A, 
         
         // check that the galois group indeed fixes the ideal
         for g in self.acting_galois_group().enumerate_elements() {
-            let mut poly_at_galois_conjugate = self.zero();
-            for i in 0..generating_poly.len() {
-                let power = Zm.smallest_positive_lift(Zm.mul_ref_snd(ZZ_to_Zm.map(i as i64), self.acting_galois_group().as_ring_el(&g))) as usize;
-                poly_at_galois_conjugate = RingRef::new(self).inclusion().fma_map(&self.generator_powers[power], &generating_poly[i], poly_at_galois_conjugate);
-            }
+            // sparse generating polynomials (e.g. X^k - a) contribute only their nonzero terms
+            let poly_at_galois_conjugate = self.eval_powers((0..generating_poly.len())
+                .filter(|i| !self.base_ring().is_zero(&generating_poly[*i]))
+                .map(|i| (
+                    Zm.smallest_positive_lift(Zm.mul_ref_snd(ZZ_to_Zm.map(i as i64), self.acting_galois_group().as_ring_el(&g))) as usize,
+                    self.base_ring().clone_el(&generating_poly[i])
+                )));
             assert!(
                 self.is_zero(&poly_at_galois_conjugate),
                 "the given Galois group does not fix the given ideal"                
@@ -218,23 +223,56 @@ impl<NumberRing, ZnTy, A, C> NumberRingQuotientByIdealBase<NumberRing, ZnTy, A, 
     }
 
     #[instrument(skip_all)]
-    fn init_generator_powers(&mut self) {
+    fn init_large_powers(&mut self) {
         let m = self.acting_galois_group().m() as usize;
         let rank = self.rank();
         let generating_poly = self.reducer.modulus_coefficients();
         assert_eq!(rank + 1, generating_poly.len());
-
-        self.generator_powers.push(self.one());
-        for _ in 1..m {
-            let last = &self.generator_powers.last().unwrap().data;
-            let mut new = Vec::with_capacity_in(self.rank(), self.allocator.clone());
-            new.extend([
-                self.base_ring().negate(self.base_ring().mul_ref(&last[rank - 1], &generating_poly[0]))
-            ].into_iter().chain((1..self.rank()).map(|i| 
-                self.base_ring().sub_ref_fst(&last[i - 1], self.base_ring().mul_ref(&last[rank - 1], &generating_poly[i]))
-            )));
-            self.generator_powers.push(NumberRingQuotientByIdealEl { ring: PhantomData, data: new });
+        // X^rank = -sum_(i < rank) a_i X^i for the monic generating polynomial sum_i a_i X^i
+        let x_rank = NumberRingQuotientByIdealEl { ring: PhantomData, data: {
+            let mut data = Vec::with_capacity_in(rank, self.allocator.clone());
+            data.extend((0..rank).map(|i| self.base_ring().negate(self.base_ring().clone_el(&generating_poly[i]))));
+            data
+        } };
+        self.large_powers.push(self.one());
+        for _ in 1..m.div_ceil(rank) {
+            let next = self.mul_ref(self.large_powers.last().unwrap(), &x_rank);
+            self.large_powers.push(next);
         }
+    }
+
+    ///
+    /// Computes `sum_j c_j X^(j mod m)` for the given pairs `(j, c_j)`, by collecting the terms
+    /// per chunk `X^(s rank) * (sum_(r < rank) c X^r)` and multiplying each chunk with the stored
+    /// `X^(s rank)`; for a generating polynomial `X^rank - a`, these are scalars `a^s`, and no
+    /// multiplication in the ring is needed. This is the same as summing `c_j` times the `(j mod m)`-th
+    /// power of the generator.
+    ///
+    #[instrument(skip_all)]
+    fn eval_powers<I>(&self, terms: I) -> NumberRingQuotientByIdealEl<NumberRing, ZnTy, A, C>
+        where I: IntoIterator<Item = (usize, El<ZnTy>)>
+    {
+        let m = self.acting_galois_group().m() as usize;
+        let rank = self.rank();
+        let mut chunks: Vec<Option<NumberRingQuotientByIdealEl<NumberRing, ZnTy, A, C>>> = (0..self.large_powers.len()).map(|_| None).collect();
+        for (j, c) in terms {
+            let j = j % m;
+            let chunk = chunks[j / rank].get_or_insert_with(|| self.zero());
+            self.base_ring().add_assign(&mut chunk.data[j % rank], c);
+        }
+        let mut result = self.zero();
+        for (s, chunk) in chunks.into_iter().enumerate() {
+            let Some(chunk) = chunk else { continue };
+            let power = &self.large_powers[s];
+            if power.data[1..].iter().all(|x| self.base_ring().is_zero(x)) {
+                for (r, c) in result.data.iter_mut().zip(chunk.data.iter()) {
+                    self.base_ring().add_assign(r, self.base_ring().mul_ref(c, &power.data[0]));
+                }
+            } else {
+                self.add_assign(&mut result, self.mul_ref(&chunk, power));
+            }
+        }
+        return result;
     }
 }
 
@@ -263,7 +301,7 @@ impl<NumberRing, ZnTy, A, C> Clone for NumberRingQuotientByIdealBase<NumberRing,
             number_ring: self.number_ring.clone(),
             reducer: self.reducer.clone(),
             acting_galois_group: self.acting_galois_group.clone(),
-            generator_powers: self.generator_powers.iter().map(|x| self.clone_el(x)).collect()
+            large_powers: self.large_powers.iter().map(|x| self.clone_el(x)).collect()
         }
     }
 }
@@ -290,13 +328,13 @@ impl<NumberRing, ZnTy, A, C> NumberRingQuotient for NumberRingQuotientByIdealBas
         assert!(self.acting_galois_group().dlog(g).is_some());
         let Zm = self.acting_galois_group().underlying_ring();
         let x_wrt_basis = self.wrt_canonical_basis(x);
-        let mut result = self.zero();
         let mut current_idx = Zm.zero();
+        let mut terms = Vec::with_capacity(self.rank());
         for c in x_wrt_basis.iter() {
-            result = RingRef::new(self).inclusion().fma_map(&self.generator_powers[Zm.smallest_positive_lift(current_idx) as usize], &c, result);
+            terms.push((Zm.smallest_positive_lift(current_idx) as usize, c));
             Zm.add_assign_ref(&mut current_idx, self.acting_galois_group().as_ring_el(g));
         }
-        return result;
+        return self.eval_powers(terms);
     }
 }
 
@@ -568,12 +606,7 @@ impl<NumberRing, ZnTy, A, C> FreeAlgebra for NumberRingQuotientByIdealBase<Numbe
     fn from_canonical_basis_extended<V>(&self, vec: V) -> Self::Element
         where V: IntoIterator<Item = El<Self::BaseRing>>
     {
-        let m = self.acting_galois_group().m() as usize;
-        let mut result = self.zero();
-        for (i, c) in vec.into_iter().enumerate() {
-            result = RingRef::new(self).inclusion().fma_map(&self.generator_powers[i % m], &c, result);
-        }
-        return result;
+        return self.eval_powers(vec.into_iter().enumerate());
     }
 
     fn wrt_canonical_basis<'a>(&'a self, el: &'a Self::Element) -> Self::VectorRepresentation<'a> {
@@ -887,4 +920,34 @@ fn test_quotient_by_ideal() {
     let galois_group = ring.get_ring().acting_galois_group();
     assert_el_eq!(ZZbig, int_cast(2, ZZbig, ZZi64), ring.get_ring().acting_galois_group().subgroup_order());
     assert_el_eq!(&ring, ring.negate(ring.canonical_gen()), ring.get_ring().apply_galois_action(&ring.canonical_gen(), &galois_group.from_representative(5)));
+}
+// apply_galois_action and from_canonical_basis_extended against their definition through
+// powers of the generator X: x(X^g) = sum_j c_j X^(j g) and sum_i c_i X^i. Here t = X^4 + X^2 - 1
+// divides X^8 + 1 mod 3 (m = 16), so the stored powers X^(4 s) are not scalars, and eval_powers
+// multiplies its chunks with them (the general case, beyond t = X^k - a)
+#[test]
+fn test_quotient_by_ideal_eval_powers_general() {
+    let number_ring: Pow2CyclotomicNumberRing = Pow2CyclotomicNumberRing::new(16);
+    let galois_group = number_ring.galois_group();
+    let base_ring = zn_big::Zn::new(ZZbig, int_cast(3, ZZbig, ZZi64)).as_field().ok().unwrap();
+    let poly_ring = DensePolyRing::new(base_ring.as_field().ok().unwrap(), "X");
+    let [t] = poly_ring.with_wrapped_indeterminate(|X| [X.pow_ref(4) + X.pow_ref(2) - 1]);
+    let acting_galois_group = galois_group.get_group().clone().subgroup([galois_group.from_representative(3)]);
+    let ring = NumberRingQuotientByIdealBase::new::<false>(number_ring, poly_ring, t, acting_galois_group);
+    assert_eq!(4, ring.rank());
+    let x_pow = |j: usize| ring.pow(ring.canonical_gen(), j);
+    // X^4 = -X^2 + 1 is not a scalar
+    assert!(!ring.base_ring().is_zero(&ring.wrt_canonical_basis(&x_pow(4)).at(2)));
+    let galois_group = ring.get_ring().acting_galois_group().parent().clone();
+    for x in ring.elements() {
+        let coeffs = ring.wrt_canonical_basis(&x);
+        for g in ring.get_ring().acting_galois_group().enumerate_elements() {
+            let g_int = galois_group.representative(&g) as usize;
+            let expected = ring.sum((0..4).map(|j| ring.inclusion().mul_ref_map(&x_pow(j * g_int % 16), &coeffs.at(j))));
+            assert_el_eq!(&ring, expected, ring.get_ring().apply_galois_action(&x, &g));
+        }
+    }
+    let coeffs = (0..37).map(|i| ring.base_ring().coerce(&ZZi64, (i * i + 1) % 3)).collect::<Vec<_>>();
+    let expected = ring.sum(coeffs.iter().enumerate().map(|(i, c)| ring.inclusion().mul_ref_map(&x_pow(i), c)));
+    assert_el_eq!(&ring, expected, ring.from_canonical_basis_extended(coeffs.iter().map(|c| ring.base_ring().clone_el(c))));
 }

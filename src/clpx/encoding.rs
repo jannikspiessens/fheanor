@@ -67,10 +67,6 @@ impl<NumberRing, ZnTy, A, C> CLPXPlaintextRingBase<NumberRing, ZnTy, A, C>
         allocator: A, 
         convolution: C
     ) -> RingValue<Self> {
-        assert!(
-            poly_ring.base_ring().is_one(poly_ring.lc(&t).unwrap()),
-            "currently only the case that t(X) is monic is supported"
-        );
         let QQX = DensePolyRing::new(RationalField::new(ZZbig), "X");
         let QQ = QQX.base_ring();
 
@@ -80,18 +76,6 @@ impl<NumberRing, ZnTy, A, C> CLPXPlaintextRingBase<NumberRing, ZnTy, A, C>
         let norm = log_time::<_, _, LOG, _>("Compute Resultant", |[]| 
             ZZbig.abs(<_ as ComputeResultantRing>::resultant(&poly_ring, poly_ring.clone_el(&gen_poly), poly_ring.clone_el(&t)))
         );
-        let rest = if let Some(rest) = ZZbig.checked_div(&norm, &ZZbig.pow(base_ring.characteristic(ZZbig).unwrap(), int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig) as usize)) {
-            rest
-        } else {
-            panic!("the given ideal has norm {}, which is not divisible by {}^{}", ZZbig.format(&norm), ZZbig.format(&base_ring.characteristic(ZZbig).unwrap()), int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig))
-        };
-        if !ZZbig.is_one(&signed_gcd(rest, base_ring.characteristic(ZZbig).unwrap(), ZZbig)) {
-            panic!("the given ideal has norm {}, which is divisible by more than {} (= size of acting Galois group) powers of {}; note that the Galois group must have rank equal to the rank of the quotient ring", 
-                ZZbig.format(&norm), 
-                int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig), 
-                ZZbig.format(&base_ring.characteristic(ZZbig).unwrap())
-            )
-        }
 
         // compute the inverse of `t(X)` modulo `Phi_m(X)`, which is required for encoding
         let ZZX_to_QQX = QQX.lifted_hom(&poly_ring, QQ.inclusion());
@@ -105,13 +89,55 @@ impl<NumberRing, ZnTy, A, C> CLPXPlaintextRingBase<NumberRing, ZnTy, A, C>
             i
         )));
 
+        return Self::create_with_norm::<LOG>(number_ring, base_ring, poly_ring, t, norm, normt_t_inv, acting_galois_group, allocator, convolution);
+    }
+
+    ///
+    /// As [`CLPXPlaintextRingBase::create()`], but takes the norm `normt = |Res(t(X), Phi_m(X))|` and
+    /// `normt_t_inv = normt t^-1 mod Phi_m(X)` instead of computing them, for `t` where they have a
+    /// closed form.
+    /// 
+    #[instrument(skip_all)]
+    pub fn create_with_norm<const LOG: bool>(
+        number_ring: NumberRing, 
+        base_ring: ZnTy, 
+        poly_ring: DensePolyRing<BigIntRing>, 
+        t: El<DensePolyRing<BigIntRing>>, 
+        normt: El<BigIntRing>,
+        normt_t_inv: El<DensePolyRing<BigIntRing>>,
+        acting_galois_group: Subgroup<CyclotomicGaloisGroup>, 
+        allocator: A, 
+        convolution: C
+    ) -> RingValue<Self> {
+        assert!(
+            poly_ring.base_ring().is_one(poly_ring.lc(&t).unwrap()),
+            "currently only the case that t(X) is monic is supported"
+        );
+
+        let gen_poly = number_ring.generating_poly(&poly_ring);
+        let (_, normt_check) = poly_ring.div_rem_monic(poly_ring.mul_ref(&normt_t_inv, &t), &gen_poly);
+        assert!(poly_ring.eq_el(&normt_check, &poly_ring.inclusion().map_ref(&normt)), "normt_t_inv is not normt / t");
+
+        let rest = if let Some(rest) = ZZbig.checked_div(&normt, &ZZbig.pow(base_ring.characteristic(ZZbig).unwrap(), int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig) as usize)) {
+            rest
+        } else {
+            panic!("the given ideal has norm {}, which is not divisible by {}^{}", ZZbig.format(&normt), ZZbig.format(&base_ring.characteristic(ZZbig).unwrap()), int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig))
+        };
+        if !ZZbig.is_one(&signed_gcd(rest, base_ring.characteristic(ZZbig).unwrap(), ZZbig)) {
+            panic!("the given ideal has norm {}, which is divisible by more than {} (= size of acting Galois group) powers of {}; note that the Galois group must have rank equal to the rank of the quotient ring", 
+                ZZbig.format(&normt), 
+                int_cast(acting_galois_group.subgroup_order(), ZZi64, ZZbig), 
+                ZZbig.format(&base_ring.characteristic(ZZbig).unwrap())
+            )
+        }
+
         let base_ringX = DensePolyRing::new(base_ring, "X");
         let hom = base_ringX.base_ring().can_hom(&ZZbig).unwrap();
         let ideal_generator = base_ringX.lifted_hom(&poly_ring, &hom).map_ref(&t);
         let base = NumberRingQuotientByIdealBase::create::<LOG>(number_ring, base_ringX, ideal_generator, acting_galois_group, allocator, convolution);
         return RingValue::from(Self {
             base: base,
-            normt: norm,
+            normt: normt,
             normt_t_inv: normt_t_inv,
             t: t,
             ZZX: poly_ring,
